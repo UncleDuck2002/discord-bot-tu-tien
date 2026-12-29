@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Singleton runtime configuration for the single Discord guild.
+model GuildConfig {
+  id                  Int     @id @default(1)
+  prefix              String  @default("!")
+  logChannelId        String?
+  timezone            String  @default("Asia/Ho_Chi_Minh")
+
+  // Currency settings
+  currencyName        String  @default("xu")
+  currencyEmoji       String  @default("🪙")
+
+  // Leveling / XP settings
+  xpEnabled           Boolean @default(true)
+  messageXpMin        Int     @default(15)
+  messageXpMax        Int     @default(25)
+  messageXpCooldown   Int     @default(60)
+  voiceXpEnabled      Boolean @default(true)
+  voiceXpPerMinute    Int     @default(10)
+  voiceCountMuted     Boolean @default(false)
+  xpMultiplierMode    String  @default("highest") // "highest" | "stack"
+  levelUpChannelId    String?
+  levelUpMoneyReward  Int     @default(50) // multiplied by reached level
+
+  // Economy settings
+  dailyBaseAmount     Int     @default(100)
+  dailyStreakBonus    Int     @default(20)
+  dailyStreakMax      Int     @default(10)
+  weeklyBaseAmount    Int     @default(500)
+  weeklyStreakBonus   Int     @default(100)
+  weeklyStreakMax     Int     @default(8)
+  workMinAmount       Int     @default(50)
+  workMaxAmount       Int     @default(150)
+  workCooldownSec     Int     @default(1800)
+
+  // Rob settings
+  robSuccessRate      Float   @default(0.4)
+  robStealMinPct      Float   @default(0.1)
+  robStealMaxPct      Float   @default(0.3)
+  robFailPenaltyMinPct Float  @default(0.1)
+  robFailPenaltyMaxPct Float  @default(0.2)
+  robCooldownSec      Int     @default(3600)
+  robMinTargetWallet  Int     @default(100)
+
+  // Mini-game settings
+  betMin              Int     @default(10)
+  betMax              Int     @default(50000)
+  triviaReward        Int     @default(100)
+  guessNumberReward   Int     @default(150)
+
+  // Backup settings
+  backupRetention     Int     @default(7)
+  lastBackupAt        DateTime?
+
+  updatedAt           DateTime @updatedAt
+}
+
+/// Roles granted bot-admin privileges (managed solely by OWNER_ID).
+model AdminRole {
+  roleId    String   @id
+  addedBy   String
+  createdAt DateTime @default(now())
+}
+
+// ============================================================
+// Leveling / XP
+// ============================================================
+
+model UserLevel {
+  userId          String    @id
+  xp              Int       @default(0)
+  level           Int       @default(0)
+  lastMessageXpAt DateTime?
+  totalMessages   Int       @default(0)
+  voiceMinutes    Int       @default(0)
+  updatedAt       DateTime  @updatedAt
+
+  @@index([xp(sort: Desc)])
+}
+
+model XpExclusion {
+  id        Int      @id @default(autoincrement())
+  targetId  String
+  type      String   // "CHANNEL" | "ROLE"
+  createdAt DateTime @default(now())
+
+  @@unique([targetId, type])
+}
+
+model XpMultiplier {
+  id         Int      @id @default(autoincrement())
+  targetId   String
+  type       String   // "CHANNEL" | "ROLE"
+  multiplier Float
+  updatedAt  DateTime @updatedAt
+
+  @@unique([targetId, type])
+}
+
+model LevelReward {
+  level     Int      @id
+  roleId    String
+  createdAt DateTime @default(now())
+}
+
+// ============================================================
+// Economy & Shop
+// ============================================================
+
+model Wallet {
+  userId       String    @id
+  wallet       Int       @default(0)
+  bank         Int       @default(0)
+  dailyStreak  Int       @default(0)
+  lastDailyAt  DateTime?
+  weeklyStreak Int       @default(0)
+  lastWeeklyAt DateTime?
+  lastWorkAt   DateTime?
+  lastRobAt    DateTime?
+  updatedAt    DateTime  @updatedAt
+}
+
+model Transaction {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  amount    Int      // signed delta
+  type      String   // DAILY | WEEKLY | WORK | PAY | ROB | DEPOSIT | WITHDRAW | SHOP | GAME | LEVEL_UP | ADMIN
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model ShopItem {
+  id              Int             @id @default(autoincrement())
+  name            String          @unique
+  description     String
+  price           Int
+  type            String          // "ROLE" | "CONSUMABLE" | "COLLECTIBLE"
+  // ROLE item fields
+  roleId          String?
+  // Duration in minutes (used for temporary ROLE or CONSUMABLE effects)
+  durationMinutes Int?
+  // CONSUMABLE effect fields
+  effectType      String?         // "XP_BOOST" | "WALLET_LOCK"
+  effectValue     Float?          // e.g. 2.0 for 2x XP boost
+  enabled         Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  inventory       InventoryItem[]
+}
+
+model InventoryItem {
+  id       Int      @id @default(autoincrement())
+  userId   String
+  itemId   Int
+  quantity Int      @default(1)
+
+  item     ShopItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+}
+
+model ActiveEffect {
+  id         Int      @id @default(autoincrement())
+  userId     String
+  effectType String   // "XP_BOOST" | "WALLET_LOCK"
+  value      Float    @default(1)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([userId, effectType])
+  @@index([expiresAt])
+}
+
+model TimedRole {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  roleId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// Mini-games
+// ============================================================
+
+model TriviaQuestion {
+  id           Int      @id @default(autoincrement())
+  question     String
+  optionA      String
+  optionB      String
+  optionC      String
+  optionD      String
+  correctIndex Int      // 0..3
+  category     String   @default("Chung")
+  createdBy    String?
+  createdAt    DateTime @default(now())
+}
+
+// ============================================================
+// Role Panels
+// ============================================================
+
+model RolePanel {
+  id              Int               @id @default(autoincrement())
+  title           String
+  description     String
+  color           String            @default("#5865F2")
+  componentType   String            @default("BUTTON") // "BUTTON" | "SELECT"
+  mode            String            @default("MULTI")  // "MULTI" | "SINGLE" | "ADD_ONLY"
+  requiredRoleId  String?
+  requiredLevel   Int?
+  channelId       String?
+  messageId       String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  options         RolePanelOption[]
+}
+
+model RolePanelOption {
+  id          Int       @id @default(autoincrement())
+  panelId     Int
+  roleId      String
+  label       String
+  emoji       String?
+  description String?
+  position    Int       @default(0)
+
+  panel       RolePanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+
+  @@unique([panelId, roleId])
+}
+
+// ============================================================
+// Polls
+// ============================================================
+
+model Poll {
+  id        Int          @id @default(autoincrement())
+  question  String
+  channelId String
+  messageId String?
+  creatorId String
+  anonymous Boolean      @default(false)
+  closed    Boolean      @default(false)
+  endsAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  options   PollOption[]
+  votes     PollVote[]
+
+  @@index([closed, endsAt])
+}
+
+model PollOption {
+  id       Int        @id @default(autoincrement())
+  pollId   Int
+  label    String
+  position Int
+
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes    PollVote[]
+}
+
+model PollVote {
+  id        Int        @id @default(autoincrement())
+  pollId    Int
+  optionId  Int
+  userId    String
+  createdAt DateTime   @default(now())
+
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+}
+
+// ============================================================
+// Reminders
+// ============================================================
+
+model Reminder {
+  id              Int      @id @default(autoincrement())
+  userId          String
+  channelId       String?
+  content         String
+  remindAt        DateTime
+  intervalSeconds Int?
+  delivered       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([delivered, remindAt])
+  @@index([userId, delivered])
+}
