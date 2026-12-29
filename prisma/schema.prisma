@@ -9,58 +9,88 @@ datasource db {
 
 /// Singleton runtime configuration for the single Discord guild.
 model GuildConfig {
-  id                  Int     @id @default(1)
-  prefix              String  @default("!")
-  logChannelId        String?
-  timezone            String  @default("Asia/Ho_Chi_Minh")
+  id                          Int       @id @default(1)
+  prefix                      String    @default("!")
+  logChannelId                String?
+  timezone                    String    @default("Asia/Ho_Chi_Minh")
 
-  // Currency settings
-  currencyName        String  @default("xu")
-  currencyEmoji       String  @default("🪙")
+  // Currency settings (cultivation theme: Linh thạch)
+  currencyName                String    @default("Linh thạch")
+  currencyEmoji               String    @default("💎")
 
-  // Leveling / XP settings
-  xpEnabled           Boolean @default(true)
-  messageXpMin        Int     @default(15)
-  messageXpMax        Int     @default(25)
-  messageXpCooldown   Int     @default(60)
-  voiceXpEnabled      Boolean @default(true)
-  voiceXpPerMinute    Int     @default(10)
-  voiceCountMuted     Boolean @default(false)
-  xpMultiplierMode    String  @default("highest") // "highest" | "stack"
-  levelUpChannelId    String?
-  levelUpMoneyReward  Int     @default(50) // multiplied by reached level
+  // Cultivation / XP settings
+  xpEnabled                   Boolean   @default(true)
+  messageXpMin                Int       @default(15)
+  messageXpMax                Int       @default(25)
+  messageXpCooldown           Int       @default(60)
+  voiceXpEnabled              Boolean   @default(true)
+  voiceXpPerMinute            Int       @default(10)
+  voiceCountMuted             Boolean   @default(false)
+  xpMultiplierMode            String    @default("highest") // "highest" | "stack"
+  levelUpChannelId            String?   // Heavenly Dao (Thiên Đạo) announcement channel
+
+  // Realm & Breakthrough settings
+  stageUpMoneyReward          Int       @default(50)   // multiplied by new global level
+  breakthroughMoneyReward     Int       @default(1000) // multiplied by target realm order
+  breakthroughFailXpLossMin   Float     @default(0.1)
+  breakthroughFailXpLossMax   Float     @default(0.3)
+  injuryCooldownSec           Int       @default(3600)
+  pityStep                    Float     @default(0.05)
+  pityMax                     Float     @default(0.25)
+  severeFailChance            Float     @default(0.1)
+  randomEventChance           Float     @default(0.15)
+  randomTribulationChance     Float     @default(0.1)
+  tribulationBoltBaseRate     Float     @default(0.85)
+  tribulationRewardMultiplier Float     @default(2.0)
+
+  // Protector (Hộ pháp) settings
+  protectorWindowSec          Int       @default(60)
+  protectorMaxCount           Int       @default(3)
+  protectorBonusMin           Float     @default(0.02)
+  protectorBonusMax           Float     @default(0.05)
+  protectorHigherRealmFactor  Float     @default(1.5)
+  protectorXpReward           Int       @default(50)
+  protectorCooldownSec        Int       @default(1800)
+
+  // Seclusion (Bế quan) settings
+  seclusionXpPerHour          Int       @default(300)
+  seclusionMinHours           Int       @default(1)
+  seclusionMaxHours           Int       @default(12)
+  seclusionEarlyExitRatio     Float     @default(0.0)
 
   // Economy settings
-  dailyBaseAmount     Int     @default(100)
-  dailyStreakBonus    Int     @default(20)
-  dailyStreakMax      Int     @default(10)
-  weeklyBaseAmount    Int     @default(500)
-  weeklyStreakBonus   Int     @default(100)
-  weeklyStreakMax     Int     @default(8)
-  workMinAmount       Int     @default(50)
-  workMaxAmount       Int     @default(150)
-  workCooldownSec     Int     @default(1800)
+  dailyBaseAmount             Int       @default(100)
+  dailyStreakBonus            Int       @default(20)
+  dailyStreakMax              Int       @default(10)
+  weeklyBaseAmount            Int       @default(500)
+  weeklyStreakBonus           Int       @default(100)
+  weeklyStreakMax             Int       @default(8)
+  workMinAmount               Int       @default(50)
+  workMaxAmount               Int       @default(150)
+  workCooldownSec             Int       @default(1800)
 
-  // Rob settings
-  robSuccessRate      Float   @default(0.4)
-  robStealMinPct      Float   @default(0.1)
-  robStealMaxPct      Float   @default(0.3)
-  robFailPenaltyMinPct Float  @default(0.1)
-  robFailPenaltyMaxPct Float  @default(0.2)
-  robCooldownSec      Int     @default(3600)
-  robMinTargetWallet  Int     @default(100)
+  // Rob (/cuopdoat) settings
+  robSuccessRate              Float     @default(0.4)
+  robStealMinPct              Float     @default(0.1)
+  robStealMaxPct              Float     @default(0.3)
+  robFailPenaltyMinPct        Float     @default(0.1)
+  robFailPenaltyMaxPct        Float     @default(0.2)
+  robCooldownSec              Int       @default(3600)
+  robMinTargetWallet          Int       @default(100)
+  robRealmStep                Float     @default(0.05)
+  robSecludedMultiplier       Float     @default(0.3)
 
   // Mini-game settings
-  betMin              Int     @default(10)
-  betMax              Int     @default(50000)
-  triviaReward        Int     @default(100)
-  guessNumberReward   Int     @default(150)
+  betMin                      Int       @default(10)
+  betMax                      Int       @default(50000)
+  triviaReward                Int       @default(100)
+  guessNumberReward           Int       @default(150)
 
   // Backup settings
-  backupRetention     Int     @default(7)
-  lastBackupAt        DateTime?
+  backupRetention             Int       @default(7)
+  lastBackupAt                DateTime?
 
-  updatedAt           DateTime @updatedAt
+  updatedAt                   DateTime  @updatedAt
 }
 
 /// Roles granted bot-admin privileges (managed solely by OWNER_ID).
@@ -71,19 +101,57 @@ model AdminRole {
 }
 
 // ============================================================
-// Leveling / XP
+// Cultivation / Realms / Breakthrough (extensible for RPG)
 // ============================================================
 
-model UserLevel {
-  userId          String    @id
-  xp              Int       @default(0)
-  level           Int       @default(0)
-  lastMessageXpAt DateTime?
-  totalMessages   Int       @default(0)
-  voiceMinutes    Int       @default(0)
-  updatedAt       DateTime  @updatedAt
+model Cultivator {
+  userId             String    @id
+  cultivationXp      Int       @default(0)
+  level              Int       @default(0)
+  breakthroughPity   Float     @default(0)
+  injuredUntil       DateTime?
+  secludedUntil      DateTime?
+  seclusionStartedAt DateTime?
+  seclusionHours     Int?
+  lastMessageXpAt    DateTime?
+  lastProtectAt      DateTime?
+  totalMessages      Int       @default(0)
+  voiceMinutes       Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  @@index([xp(sort: Desc)])
+  @@index([level(sort: Desc), cultivationXp(sort: Desc)])
+  @@index([cultivationXp(sort: Desc)])
+  @@index([secludedUntil])
+}
+
+model Realm {
+  id                  Int              @id @default(autoincrement())
+  name                String           @unique
+  order               Int              @unique
+  roleId              String?
+  subStageCount       Int              @default(4)
+  subStageNames       String?          // Optional JSON string array
+  xpMultiplier        Float            @default(1.0)
+  baseBreakthroughRate Float           @default(0.6)
+  breakthroughCost    Int              @default(0)
+  tribulationRequired Boolean          @default(false)
+  tribulationBolts    Int              @default(3) // 3..9
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  stageRoles          RealmStageRole[]
+}
+
+model RealmStageRole {
+  id         Int    @id @default(autoincrement())
+  realmId    Int
+  stageIndex Int    // 0-based index within the realm
+  roleId     String
+
+  realm      Realm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@unique([realmId, stageIndex])
 }
 
 model XpExclusion {
@@ -103,12 +171,6 @@ model XpMultiplier {
   updatedAt  DateTime @updatedAt
 
   @@unique([targetId, type])
-}
-
-model LevelReward {
-  level     Int      @id
-  roleId    String
-  createdAt DateTime @default(now())
 }
 
 // ============================================================
@@ -132,7 +194,7 @@ model Transaction {
   id        Int      @id @default(autoincrement())
   userId    String
   amount    Int      // signed delta
-  type      String   // DAILY | WEEKLY | WORK | PAY | ROB | DEPOSIT | WITHDRAW | SHOP | GAME | LEVEL_UP | ADMIN
+  type      String   // DAILY | WEEKLY | WORK | PAY | ROB | DEPOSIT | WITHDRAW | SHOP | GAME | STAGE_UP | BREAKTHROUGH | TRIBULATION | ADMIN
   reason    String
   createdAt DateTime @default(now())
 
@@ -145,13 +207,11 @@ model ShopItem {
   description     String
   price           Int
   type            String          // "ROLE" | "CONSUMABLE" | "COLLECTIBLE"
-  // ROLE item fields
   roleId          String?
-  // Duration in minutes (used for temporary ROLE or CONSUMABLE effects)
   durationMinutes Int?
-  // CONSUMABLE effect fields
-  effectType      String?         // "XP_BOOST" | "WALLET_LOCK"
-  effectValue     Float?          // e.g. 2.0 for 2x XP boost
+  effectType      String?         // "XP_BOOST" | "WALLET_LOCK" | "BREAKTHROUGH_PILL"
+  effectValue     Float?
+  targetRealmId   Int?
   enabled         Boolean         @default(true)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt

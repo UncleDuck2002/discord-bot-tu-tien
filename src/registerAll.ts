@@ -1,7 +1,24 @@
+import type { Client } from 'discord.js';
+import { commandCooldowns } from './core/dispatcher.js';
 import { commandRegistry } from './core/registry.js';
 import { scheduler } from './core/scheduler.js';
 import { adminCommand } from './modules/admin/adminCommand.js';
 import { configCommand } from './modules/config/configCommand.js';
+import {
+  dotPhaCommand,
+  registerBreakthroughComponents,
+} from './modules/cultivation/commands/breakthroughCommand.js';
+import {
+  bangXepHangCommand,
+  betQuanCommand,
+  tuviCommand,
+} from './modules/cultivation/commands/cultivationCommands.js';
+import {
+  canhGioiCommand,
+  quanLyTuViCommand,
+} from './modules/cultivation/commands/realmAdminCommands.js';
+import { processDueSeclusions } from './modules/cultivation/sources/seclusionXpSource.js';
+import { processVoiceXpTick } from './modules/cultivation/sources/voiceXpSource.js';
 import {
   pollCommand,
   processDuePolls,
@@ -9,14 +26,18 @@ import {
 } from './modules/polls/pollCommand.js';
 import { processDueReminders, remindCommand } from './modules/reminders/remindCommand.js';
 import { utilityCommands } from './modules/utility/utilityCommands.js';
-import { commandCooldowns } from './core/dispatcher.js';
-import type { Client } from 'discord.js';
 
 export function registerCommands(): void {
   commandRegistry.registerAll([
     ...utilityCommands,
     remindCommand,
     pollCommand,
+    tuviCommand,
+    bangXepHangCommand,
+    dotPhaCommand,
+    betQuanCommand,
+    canhGioiCommand,
+    quanLyTuViCommand,
     configCommand,
     adminCommand,
   ]);
@@ -24,6 +45,7 @@ export function registerCommands(): void {
 
 export function registerComponents(): void {
   registerPollComponents();
+  registerBreakthroughComponents();
 }
 
 export function registerScheduledTasks(client: Client): void {
@@ -36,6 +58,16 @@ export function registerScheduledTasks(client: Client): void {
     name: 'polls',
     intervalMs: 15_000,
     run: () => processDuePolls(client),
+  });
+  scheduler.register({
+    name: 'seclusions',
+    intervalMs: 15_000,
+    run: () => processDueSeclusions(client),
+  });
+  scheduler.register({
+    name: 'voice-xp',
+    intervalMs: 60_000,
+    run: () => processVoiceXpTick(client),
   });
   scheduler.register({
     name: 'cooldown-cleanup',

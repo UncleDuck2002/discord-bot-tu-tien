@@ -1,0 +1,46 @@
+[
+  {
+    "id": "heavenly_phenomenon",
+    "name": "Thiên địa dị tượng",
+    "description": "Tử khí đông lai, linh khí hội tụ quanh động phủ — tỉ lệ đột phá tăng mạnh!",
+    "type": "positive",
+    "rateModifier": 0.15
+  },
+  {
+    "id": "sudden_enlightenment",
+    "name": "Đốn ngộ",
+    "description": "Khoảnh khắc linh quang chợt lóe, thấu triệt đại đạo — tăng tỉ lệ và thưởng thêm tu vi!",
+    "type": "positive",
+    "rateModifier": 0.05,
+    "xpRewardPct": 0.2
+  },
+  {
+    "id": "abundant_qi",
+    "name": "Linh khí dồi dào",
+    "description": "Gặp phải linh mạch ẩn tàng, linh lực cuồn cuộn bổ sung vào đan điền.",
+    "type": "positive",
+    "rateModifier": 0.08
+  },
+  {
+    "id": "heart_demon",
+    "name": "Tâm ma quấy nhiễu",
+    "description": "Chấp niệm trong lòng trỗi dậy, đạo tâm lung lay — tỉ lệ đột phá sụt giảm!",
+    "type": "negative",
+    "rateModifier": -0.15
+  },
+  {
+    "id": "outer_demon",
+    "name": "Ngoại ma xâm nhập",
+    "description": "Khí tức ngoại ma lén lút xâm nhập thức hải, khiến kinh mạch rối loạn.",
+    "type": "negative",
+    "rateModifier": -0.1
+  },
+  {
+    "id": "qi_deviation",
+    "name": "Tẩu hỏa nhập ma",
+    "description": "Linh lực nghịch hành cuồng bạo! Nếu thất bại sẽ chịu trọng thương nặng.",
+    "type": "negative",
+    "rateModifier": -0.1,
+    "forceSevere": true
+  }
+]

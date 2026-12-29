@@ -9,6 +9,8 @@ import { parsePrefixCommandArgs } from '../core/prefixParser.js';
 import { commandRegistry } from '../core/registry.js';
 import { getGuildConfig } from '../db/configService.js';
 import { vi } from '../i18n/vi.js';
+import { logger } from '../logger.js';
+import { handleMessageXp } from '../modules/cultivation/sources/messageXpSource.js';
 
 async function resolveEntities(
   client: Client,
@@ -54,7 +56,14 @@ export function registerMessageCreateEvent(client: Client): void {
     }
 
     const cfg = await getGuildConfig();
-    if (!message.content.startsWith(cfg.prefix)) return;
+    if (!message.content.startsWith(cfg.prefix)) {
+      if (!isDm) {
+        handleMessageXp(message).catch((err) => {
+          logger.error({ err, userId: message.author.id }, 'Failed to grant message cultivation XP');
+        });
+      }
+      return;
+    }
 
     const withoutPrefix = message.content.slice(cfg.prefix.length).trim();
     if (!withoutPrefix) return;
