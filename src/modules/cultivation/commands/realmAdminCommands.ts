@@ -12,6 +12,7 @@ import {
 } from '../cultivationService.js';
 import { describeLevel, getRealmLevelRanges, parseSubStageNames } from '../ladder.js';
 import { buildRealmPanel } from './realmPanel.js';
+import { buildNotificationPanel } from './notificationPanel.js';
 import {
   describeXpCurve,
   resolveXpCurve,
@@ -28,6 +29,10 @@ export const canhGioiCommand = defineCommand({
     {
       name: 'panel',
       description: 'Mở bảng quản lý cảnh giới bằng nút bấm và biểu mẫu',
+    },
+    {
+      name: 'thongbao',
+      description: 'Mở bảng cài đặt thông báo cảnh giới và tu vi',
     },
     {
       name: 'them',
@@ -97,6 +102,20 @@ export const canhGioiCommand = defineCommand({
       }
       const panel = await buildRealmPanel(null);
       await ctx.reply({ ...panel, ephemeral: true });
+      return;
+    }
+
+    if (sub === 'thongbao') {
+      if (!ctx.interaction) {
+        await ctx.reply({
+          content:
+            'Bảng cài đặt thông báo dùng nút bấm nên chỉ hoạt động với slash command. Hãy dùng `/canhgioi thongbao`.',
+          ephemeral: true,
+        });
+        return;
+      }
+      const cfg = await getGuildConfig();
+      await ctx.reply({ ...buildNotificationPanel(cfg), ephemeral: true });
       return;
     }
 

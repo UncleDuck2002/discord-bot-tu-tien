@@ -32,9 +32,9 @@ import {
   grantXp,
   isInjured,
   isSecluded,
-  sendHeavenlyDaoAnnouncement,
   syncCultivationRoles,
 } from '../cultivationService.js';
+import { announceCultivationEvent } from '../notifications.js';
 import { loadBreakthroughEvents } from '../eventsLoader.js';
 import { cumulativeXp, describeLevel, resolveAdvance, xpForLevel, type RealmInput } from '../ladder.js';
 import { resolveXpCurve } from '../xpCurve.js';
@@ -335,12 +335,14 @@ async function resolveSession(userId: string): Promise<void> {
       );
 
     await updateMsg(successEmbed);
-    await sendHeavenlyDaoAnnouncement(
-      session.guild,
-      null,
-      successEmbed,
-      true,
-    );
+    await announceCultivationEvent({
+      kind: result.triggeredTribulation ? 'tribulation' : 'breakthroughSuccess',
+      guild: session.guild,
+      requireConfiguredChannel: true,
+      embed: successEmbed,
+      mentionUserId: userId,
+      level: newLevel,
+    });
     return;
   }
 
@@ -400,9 +402,14 @@ async function resolveSession(userId: string): Promise<void> {
     );
 
   await updateMsg(failEmbed);
-  if (result.triggeredTribulation) {
-    await sendHeavenlyDaoAnnouncement(session.guild, null, failEmbed, true);
-  }
+  await announceCultivationEvent({
+    kind: result.triggeredTribulation ? 'tribulation' : 'breakthroughFail',
+    guild: session.guild,
+    requireConfiguredChannel: true,
+    embed: failEmbed,
+    mentionUserId: userId,
+    level: penalty.newLevel,
+  });
 }
 
 async function handleBreakthroughButton(interaction: ButtonInteraction): Promise<void> {

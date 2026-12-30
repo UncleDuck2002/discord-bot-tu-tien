@@ -52,6 +52,8 @@ export async function processDueSeclusions(client: Client): Promise<void> {
       allowSecluded: true,
     });
 
+    if (!cfg.notifySeclusionDm) continue;
+
     try {
       const user = await client.users.fetch(c.userId);
       const embed = new EmbedBuilder()

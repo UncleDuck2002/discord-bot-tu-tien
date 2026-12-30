@@ -24,6 +24,7 @@ import {
   isExcludedFromXp,
   type MultiplierMode,
 } from './multipliers.js';
+import { announceCultivationEvent } from './notifications.js';
 import { resolveXpCurve } from './xpCurve.js';
 
 export interface XpSource {
@@ -183,35 +184,6 @@ export async function syncCultivationRoles(
   }
 }
 
-export async function sendHeavenlyDaoAnnouncement(
-  guild: Guild | null | undefined,
-  fallbackChannel: TextBasedChannel | null | undefined,
-  embed: EmbedBuilder,
-  requireConfiguredChannel: boolean = false,
-): Promise<void> {
-  const cfg = await getGuildConfig();
-  let target: TextBasedChannel | null = null;
-
-  if (cfg.levelUpChannelId && guild) {
-    const fetched = await guild.channels.fetch(cfg.levelUpChannelId).catch(() => null);
-    if (fetched && fetched.isTextBased()) {
-      target = fetched;
-    }
-  }
-
-  if (!target && !requireConfiguredChannel && fallbackChannel) {
-    target = fallbackChannel;
-  }
-
-  if (!target || !('send' in target)) return;
-
-  try {
-    await target.send({ embeds: [embed] });
-  } catch (err) {
-    logger.warn({ err, channelId: target.id }, 'Failed to send Heavenly Dao announcement');
-  }
-}
-
 /**
  * Grant cultivation XP from any pluggable XpSource, applying exclusions,
  * channel/role multipliers (highest/stack), active XP boosts, bottleneck caps,
@@ -355,12 +327,15 @@ export async function grantXp(
           .join('\n'),
       );
 
-    await sendHeavenlyDaoAnnouncement(
-      context.guild,
-      context.channel,
+    await announceCultivationEvent({
+      kind: 'stageUp',
+      guild: context.guild,
+      fallbackChannel: context.channel,
+      requireConfiguredChannel: source.id !== 'message',
       embed,
-      source.id !== 'message',
-    );
+      mentionUserId: userId,
+      level: advance.newLevel,
+    });
   } else if (advance.bottlenecked && !prevAdvance.bottlenecked && source.id === 'message') {
     // Notify once when newly hitting a bottleneck via chat.
     const embed = new EmbedBuilder()
@@ -369,7 +344,14 @@ export async function grantXp(
       .setDescription(
         `<@${userId}> đã viên mãn tại **${describeLevel(advance.newLevel, ladder)}**!\nHãy dùng \`/dotpha\` để vượt qua bình cảnh bước sang đại cảnh giới mới.`,
       );
-    await sendHeavenlyDaoAnnouncement(context.guild, context.channel, embed, false);
+    await announceCultivationEvent({
+      kind: 'bottleneck',
+      guild: context.guild,
+      fallbackChannel: context.channel,
+      embed,
+      mentionUserId: userId,
+      level: advance.newLevel,
+    });
   }
 
   return {

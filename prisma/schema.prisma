@@ -30,6 +30,17 @@ model GuildConfig {
   xpCurvePreset               String    @default("lurkr")   // "lurkr" | "amari" | "mee6"
   levelUpChannelId            String?   // Heavenly Dao (Thiên Đạo) announcement channel
 
+  // Cultivation notification settings
+  notifyStageUp               Boolean   @default(true)
+  notifyStageUpMinLevel       Int       @default(0)
+  notifyBottleneck            Boolean   @default(true)
+  notifyBreakthroughSuccess   Boolean   @default(true)
+  notifyBreakthroughFail      Boolean   @default(true)
+  notifyTribulation           Boolean   @default(true)
+  notifySeclusionDm           Boolean   @default(true)
+  notifyMentionUser           Boolean   @default(true)
+  breakthroughChannelId       String?   // Optional dedicated channel for breakthrough/tribulation
+
   // Realm & Breakthrough settings
   stageUpMoneyReward          Int       @default(50)   // multiplied by new global level
   breakthroughMoneyReward     Int       @default(1000) // multiplied by target realm order
