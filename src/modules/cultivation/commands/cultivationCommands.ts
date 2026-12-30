@@ -97,7 +97,7 @@ export const tuviCommand = defineCommand({
 
 export const bangXepHangCommand = defineCommand({
   name: 'bangxephang',
-  description: 'Xem bảng xếp hạng tu vi (thêm linh thạch ở giai đoạn sau)',
+  description: 'Xem bảng xếp hạng tu vi hoặc linh thạch',
   category: 'leveling',
   aliases: ['bxh', 'leaderboard', 'lb'],
   cooldownSec: 5,
@@ -106,11 +106,54 @@ export const bangXepHangCommand = defineCommand({
       name: 'loai',
       description: 'Loại bảng xếp hạng',
       type: 'string',
-      choices: [{ name: 'Tu vi & Cảnh giới', value: 'tuvi' }],
+      choices: [
+        { name: 'Tu vi & Cảnh giới', value: 'tuvi' },
+        { name: 'Linh thạch (Túi + Động phủ)', value: 'linhthach' },
+      ],
     },
   ],
   async execute(ctx) {
+    const loai = ctx.options.getString('loai', false) ?? 'tuvi';
     const pageSize = 10;
+
+    if (loai === 'linhthach') {
+      const cfg = await getGuildConfig();
+      const totalItems = await prisma.wallet.count();
+      if (totalItems === 0) {
+        await ctx.reply({
+          content: 'Chưa có đạo hữu nào trên bảng xếp hạng linh thạch.',
+          ephemeral: true,
+        });
+        return;
+      }
+
+      await sendPaginatedEmbed({
+        ctx,
+        totalItems,
+        pageSize,
+        async buildEmbed(page, totalPages) {
+          const offset = page * pageSize;
+          const rows = await prisma.$queryRaw<
+            Array<{ userId: string; wallet: number; bank: number; total: bigint | number }>
+          >`SELECT userId, wallet, bank, (wallet + bank) AS total FROM Wallet ORDER BY total DESC LIMIT ${pageSize} OFFSET ${offset}`;
+
+          const lines = rows.map((row, idx) => {
+            const rank = offset + idx + 1;
+            const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `**#${rank}**`;
+            const total = Number(row.total);
+            return `${medal} <@${row.userId}> — ${cfg.currencyEmoji} **${formatNumber(total)}** ${cfg.currencyName} *(túi: ${formatNumber(Number(row.wallet))} • động phủ: ${formatNumber(Number(row.bank))})*`;
+          });
+
+          return new EmbedBuilder()
+            .setColor(0xf59e0b)
+            .setTitle('💰 Bảng Xếp Hạng Linh Thạch')
+            .setDescription(lines.join('\n'))
+            .setFooter({ text: `Trang ${page + 1}/${totalPages} • Tổng ${totalItems} đạo hữu` });
+        },
+      });
+      return;
+    }
+
     const totalItems = await prisma.cultivator.count();
     if (totalItems === 0) {
       await ctx.reply({ content: 'Chưa có đạo hữu nào trên bảng xếp hạng tu vi.', ephemeral: true });

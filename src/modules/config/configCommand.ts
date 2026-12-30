@@ -4,7 +4,12 @@ import { defineCommand } from '../../core/command.js';
 import { getGuildConfig, updateGuildConfig } from '../../db/configService.js';
 import { vi } from '../../i18n/vi.js';
 import { formatNumber } from '../../utils/format.js';
-import { DOTPHA_CONFIG_KEYS, parseConfigValue, TUVI_CONFIG_KEYS } from './configKeys.js';
+import {
+  DOTPHA_CONFIG_KEYS,
+  ECONOMY_CONFIG_KEYS,
+  parseConfigValue,
+  TUVI_CONFIG_KEYS,
+} from './configKeys.js';
 
 export const configCommand = defineCommand({
   name: 'config',
@@ -99,6 +104,25 @@ export const configCommand = defineCommand({
           type: 'string',
           required: true,
           choices: DOTPHA_CONFIG_KEYS.map((k) => ({ name: k.label, value: String(k.key) })),
+        },
+        {
+          name: 'value',
+          description: 'Giá trị mới',
+          type: 'string',
+          required: true,
+        },
+      ],
+    },
+    {
+      name: 'kinhte',
+      description: 'Chỉnh thông số kinh tế, cướp đoạt và mini-game',
+      options: [
+        {
+          name: 'key',
+          description: 'Thông số cần chỉnh',
+          type: 'string',
+          required: true,
+          choices: ECONOMY_CONFIG_KEYS.map((k) => ({ name: k.label, value: String(k.key) })),
         },
         {
           name: 'value',
@@ -237,8 +261,13 @@ export const configCommand = defineCommand({
       return;
     }
 
-    if (sub === 'tuvi' || sub === 'dotpha') {
-      const keyList = sub === 'tuvi' ? TUVI_CONFIG_KEYS : DOTPHA_CONFIG_KEYS;
+    if (sub === 'tuvi' || sub === 'dotpha' || sub === 'kinhte') {
+      const keyList =
+        sub === 'tuvi'
+          ? TUVI_CONFIG_KEYS
+          : sub === 'dotpha'
+            ? DOTPHA_CONFIG_KEYS
+            : ECONOMY_CONFIG_KEYS;
       const keyRaw = ctx.options.getString('key', true) ?? '';
       const valueRaw = ctx.options.getString('value', true) ?? '';
       const def = keyList.find((k) => String(k.key) === keyRaw);

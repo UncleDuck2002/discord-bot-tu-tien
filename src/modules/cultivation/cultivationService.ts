@@ -7,6 +7,7 @@ import { prisma } from '../../db/prisma.js';
 import { logger } from '../../logger.js';
 import { formatMoney, formatNumber } from '../../utils/format.js';
 import { creditWallet } from '../economy/economyService.js';
+import { findBestBreakthroughPill } from '../economy/shopService.js';
 import {
   buildLadder,
   cumulativeXp,
@@ -381,13 +382,13 @@ export async function grantXp(
 }
 
 /**
- * Placeholder hook for breakthrough pills (implemented fully in Phase 3 shop).
+ * Find the strongest applicable breakthrough pill in the user's inventory.
  */
 export async function findBreakthroughPill(
-  _userId: string,
-  _targetRealmId: number,
+  userId: string,
+  targetRealmId: number,
 ): Promise<{ itemId: number; name: string; bonusRate: number } | null> {
-  return null;
+  return await findBestBreakthroughPill(userId, targetRealmId);
 }
 
 export async function adminSetXp(

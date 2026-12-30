@@ -48,6 +48,31 @@ export const DOTPHA_CONFIG_KEYS: readonly ConfigKeyDef[] = [
   { key: 'protectorCooldownSec', label: 'Cooldown hộ pháp (giây)', type: 'int', min: 0, max: 86400 * 7 },
 ];
 
+export const ECONOMY_CONFIG_KEYS: readonly ConfigKeyDef[] = [
+  { key: 'dailyBaseAmount', label: 'Linh thạch điểm danh cơ bản', type: 'int', min: 1, max: 1000000 },
+  { key: 'dailyStreakBonus', label: 'Thưởng chuỗi điểm danh ngày', type: 'int', min: 0, max: 100000 },
+  { key: 'dailyStreakMax', label: 'Trần chuỗi điểm danh ngày', type: 'int', min: 0, max: 365 },
+  { key: 'weeklyBaseAmount', label: 'Bổng lộc tuần cơ bản', type: 'int', min: 1, max: 5000000 },
+  { key: 'weeklyStreakBonus', label: 'Thưởng chuỗi tuần', type: 'int', min: 0, max: 500000 },
+  { key: 'weeklyStreakMax', label: 'Trần chuỗi tuần', type: 'int', min: 0, max: 52 },
+  { key: 'workMinAmount', label: 'Thù lao nhiệm vụ tối thiểu', type: 'int', min: 1, max: 1000000 },
+  { key: 'workMaxAmount', label: 'Thù lao nhiệm vụ tối đa', type: 'int', min: 1, max: 1000000 },
+  { key: 'workCooldownSec', label: 'Cooldown nhiệm vụ (giây)', type: 'int', min: 10, max: 86400 },
+  { key: 'robSuccessRate', label: 'Tỉ lệ cướp đoạt cơ bản', type: 'float', min: 0.05, max: 0.95 },
+  { key: 'robStealMinPct', label: 'Tỉ lệ cướp tối thiểu', type: 'float', min: 0.01, max: 0.9 },
+  { key: 'robStealMaxPct', label: 'Tỉ lệ cướp tối đa', type: 'float', min: 0.01, max: 0.9 },
+  { key: 'robFailPenaltyMinPct', label: 'Tỉ lệ phạt cướp tối thiểu', type: 'float', min: 0.01, max: 0.9 },
+  { key: 'robFailPenaltyMaxPct', label: 'Tỉ lệ phạt cướp tối đa', type: 'float', min: 0.01, max: 0.9 },
+  { key: 'robCooldownSec', label: 'Cooldown cướp đoạt (giây)', type: 'int', min: 10, max: 86400 * 7 },
+  { key: 'robMinTargetWallet', label: 'Túi tối thiểu để bị cướp', type: 'int', min: 1, max: 10000000 },
+  { key: 'robRealmStep', label: 'Điều chỉnh tỉ lệ mỗi bậc cảnh giới', type: 'float', min: 0, max: 0.3 },
+  { key: 'robSecludedMultiplier', label: 'Hệ số cướp người đang bế quan', type: 'float', min: 0.05, max: 1 },
+  { key: 'betMin', label: 'Cược mini-game tối thiểu', type: 'int', min: 1, max: 1000000 },
+  { key: 'betMax', label: 'Cược mini-game tối đa', type: 'int', min: 1, max: 100000000 },
+  { key: 'triviaReward', label: 'Thưởng Vấn Đạo', type: 'int', min: 0, max: 1000000 },
+  { key: 'guessNumberReward', label: 'Thưởng Đoán Số', type: 'int', min: 0, max: 1000000 },
+];
+
 export type ParseConfigResult =
   | { ok: true; value: string | number | boolean }
   | { ok: false; error: string };

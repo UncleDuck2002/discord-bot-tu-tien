@@ -1,0 +1,16 @@
+export const WORK_TASKS: readonly string[] = [
+  'Trông coi dược viên sau núi suốt một buổi, chăm bón linh thảo cẩn thận',
+  'Dọn dẹp tro tàn trong lò luyện đan của Đan Phong, nhặt được ít linh thạch vụn',
+  'Tuần tra hộ sơn đại trận suốt đêm, đảm bảo không có tà tu xâm nhập',
+  'Thu thập sương mai trên đỉnh Linh Phong mang về cho Chưởng môn pha trà',
+  'Hộ tống thương đội linh thảo qua Hắc Phong Lĩnh an toàn tuyệt đối',
+  'Sao chép kinh văn nhập môn cho Tàng Kinh Các cả buổi chiều',
+  'Cho bầy linh hạc ở Tiên Trì ăn và dọn sạch lông vũ rơi vãi',
+  'Phụ giúp Luyện Khí Đường kéo bễ thổi lửa rèn phi kiếm',
+  'Hái được một gốc Bách Niên Nhân Sâm ở vách núi hiểm trở đem nộp tông môn',
+  'Chỉ điểm đệ tử ngoại môn luyện bộ cơ bản Kiếm Quyết',
+  'Sửa chữa trận kỳ bị hư hại ở cổng sơn môn',
+  'Khai thác linh quặng ở mạch khoáng phía đông tông môn',
+  'Bắt được một con Linh Thỏ phá ruộng thuốc, trả lại cho Ngự Thú Đường',
+  'Vận chuyển bình nước suối linh khí cho các phòng bế quan nội môn',
+];

@@ -19,6 +19,10 @@ import {
 } from './modules/cultivation/commands/realmAdminCommands.js';
 import { processDueSeclusions } from './modules/cultivation/sources/seclusionXpSource.js';
 import { processVoiceXpTick } from './modules/cultivation/sources/voiceXpSource.js';
+import { economyAdminCommands } from './modules/economy/commands/economyAdminCommands.js';
+import { economyCommands } from './modules/economy/commands/economyCommands.js';
+import { shopCommands } from './modules/economy/commands/shopCommands.js';
+import { processExpiredShopEffects } from './modules/economy/shopService.js';
 import {
   pollCommand,
   processDuePolls,
@@ -38,6 +42,9 @@ export function registerCommands(): void {
     betQuanCommand,
     canhGioiCommand,
     quanLyTuViCommand,
+    ...economyCommands,
+    ...shopCommands,
+    ...economyAdminCommands,
     configCommand,
     adminCommand,
   ]);
@@ -68,6 +75,11 @@ export function registerScheduledTasks(client: Client): void {
     name: 'voice-xp',
     intervalMs: 60_000,
     run: () => processVoiceXpTick(client),
+  });
+  scheduler.register({
+    name: 'shop-effects',
+    intervalMs: 30_000,
+    run: () => processExpiredShopEffects(client),
   });
   scheduler.register({
     name: 'cooldown-cleanup',

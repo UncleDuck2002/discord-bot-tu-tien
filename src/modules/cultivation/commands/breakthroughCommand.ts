@@ -17,6 +17,7 @@ import { logger } from '../../../logger.js';
 import { formatMoney, formatNumber } from '../../../utils/format.js';
 import { formatTimestamp } from '../../../utils/time.js';
 import { creditWallet, debitWallet, getOrCreateWallet } from '../../economy/economyService.js';
+import { consumeBreakthroughPill } from '../../economy/shopService.js';
 import {
   computeBreakthroughRate,
   computeFailurePenalty,
@@ -44,6 +45,7 @@ interface ActiveBreakthroughSession {
   currentLevel: number;
   baseRate: number;
   pity: number;
+  pillItemId: number | null;
   pillBonus: number;
   pillName: string | null;
   cost: number;
@@ -197,6 +199,17 @@ async function resolveSession(userId: string): Promise<void> {
     }
   }
 
+  // Consume breakthrough pill atomically if one was reserved for this session.
+  let activePillBonus = session.pillBonus;
+  let activePillName = session.pillName;
+  if (session.pillItemId !== null) {
+    const consumed = await consumeBreakthroughPill(userId, session.pillItemId);
+    if (!consumed) {
+      activePillBonus = 0;
+      activePillName = null;
+    }
+  }
+
   // Roll random event.
   const events = loadBreakthroughEvents();
   const event = rollRandomEvent(events, cfg.randomEventChance);
@@ -212,7 +225,7 @@ async function resolveSession(userId: string): Promise<void> {
   const breakdown = computeBreakthroughRate({
     baseRate: session.baseRate,
     pity: session.pity,
-    pillBonus: session.pillBonus,
+    pillBonus: activePillBonus,
     protectorBonuses: Array.from(session.protectors.values()),
     eventModifier,
   });
@@ -305,6 +318,7 @@ async function resolveSession(userId: string): Promise<void> {
           `Chúc mừng <@${userId}> đã tiến nhập **${newLabel}** (Cấp **${newLevel}**)!`,
           event ? `🎲 Biến cố: **${event.name}** (${eventModifier >= 0 ? '+' : ''}${pct(eventModifier)}) — ${event.description}` : '',
           `Tỉ lệ cuối cùng: **${pct(breakdown.finalRate)}**`,
+          activePillName ? `💊 Đã tiêu thụ: **${activePillName}** (+${pct(activePillBonus)})` : '',
           finalReward > 0
             ? `Thưởng đột phá: ${formatMoney(finalReward, cfg.currencyEmoji, cfg.currencyName)}${result.triggeredTribulation ? ' *(đã nhân thưởng vượt kiếp)*' : ''}`
             : '',
@@ -560,6 +574,7 @@ export const dotPhaCommand = defineCommand({
       currentLevel: advance.newLevel,
       baseRate: targetRealm.baseBreakthroughRate,
       pity: cultivator.breakthroughPity,
+      pillItemId: pill?.itemId ?? null,
       pillBonus: pill?.bonusRate ?? 0,
       pillName: pill?.name ?? null,
       cost: targetRealm.breakthroughCost,
