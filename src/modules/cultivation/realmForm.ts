@@ -1,5 +1,5 @@
 /**
- * Pure parsers for the `/canhgioi panel` modal inputs.
+ * Pure parsers for the `/canhgioi` modal inputs.
  *
  * Discord modals only accept free-form text inputs (max 5 rows), so several
  * related realm settings are packed into single fields with a simple
@@ -9,16 +9,21 @@
 export interface RealmFormInput {
   name: string;
   order: string;
-  subStages: string;
+  stages: string;
   progression: string;
   tribulation: string;
+}
+
+export interface RealmStageValues {
+  stageIndex: number;
+  name: string;
+  startLevel: number;
 }
 
 export interface RealmFormValues {
   name: string;
   order: number;
-  subStageCount: number;
-  subStageNames: string | null;
+  stages: RealmStageValues[];
   xpMultiplier: number;
   baseBreakthroughRate: number;
   breakthroughCost: number;
@@ -30,8 +35,10 @@ export type RealmFormResult =
   | { ok: true; values: RealmFormValues }
   | { ok: false; errors: string[] };
 
-export const MIN_SUB_STAGE_COUNT = 1;
-export const MAX_SUB_STAGE_COUNT = 20;
+export const MIN_STAGES = 1;
+export const MAX_STAGES = 20;
+export const MIN_LEVEL = 1;
+export const MAX_LEVEL = 1000;
 export const MIN_BREAKTHROUGH_RATE = 0.05;
 export const MAX_BREAKTHROUGH_RATE = 0.95;
 export const MIN_TRIBULATION_BOLTS = 3;
@@ -61,13 +68,90 @@ function parseNumberField(raw: string): number | null {
 }
 
 /**
- * Decode the five modal fields into realm settings.
- * `defaults` supplies fallbacks so the edit flow can leave fields blank.
+ * Decode the "Tiểu cảnh giới" field.
+ * Syntax: `Sơ Kỳ:1 | Trung Kỳ:4 | Hậu Kỳ:7 | Đại Viên Mãn:9`
+ * Each entry is `name:startLevel`; names may not repeat within the field.
  */
-export function parseRealmForm(
-  input: RealmFormInput,
-  defaults?: Partial<RealmFormValues>,
-): RealmFormResult {
+export function parseStageList(raw: string): {
+  stages: RealmStageValues[];
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const stages: RealmStageValues[] = [];
+
+  const entries = splitPipe(raw);
+  if (entries.length === 0) {
+    errors.push(
+      'Danh sách tiểu cảnh giới không được để trống. Ví dụ: `Sơ Kỳ:1 | Trung Kỳ:4 | Hậu Kỳ:7 | Đại Viên Mãn:9`.',
+    );
+    return { stages, errors };
+  }
+  if (entries.length > MAX_STAGES) {
+    errors.push(`Tối đa ${MAX_STAGES} tiểu cảnh giới mỗi đại cảnh giới.`);
+  }
+
+  const seenNames = new Set<string>();
+
+  for (const entry of entries) {
+    const separator = entry.lastIndexOf(':');
+    if (separator <= 0) {
+      errors.push(`Mục \`${entry}\` sai cú pháp — cần \`Tên:Cấp\` (vd: \`Sơ Kỳ:10\`).`);
+      continue;
+    }
+
+    const name = entry.slice(0, separator).trim();
+    const levelRaw = entry.slice(separator + 1).trim();
+
+    if (!name) {
+      errors.push('Tên tiểu cảnh giới không được để trống.');
+      continue;
+    }
+    if (name.length > 50) {
+      errors.push(`Tên tiểu cảnh giới \`${name}\` tối đa 50 ký tự.`);
+      continue;
+    }
+    if (seenNames.has(name.toLowerCase())) {
+      errors.push(`Tên tiểu cảnh giới \`${name}\` bị trùng trong danh sách.`);
+      continue;
+    }
+
+    const startLevel = parseIntegerField(levelRaw);
+    if (startLevel === null || startLevel < MIN_LEVEL || startLevel > MAX_LEVEL) {
+      errors.push(
+        `Cấp bắt đầu của \`${name}\` phải là số nguyên từ ${MIN_LEVEL}–${MAX_LEVEL} (nhận được: \`${levelRaw}\`).`,
+      );
+      continue;
+    }
+
+    seenNames.add(name.toLowerCase());
+    stages.push({ stageIndex: stages.length, name, startLevel });
+  }
+
+  return { stages, errors };
+}
+
+export interface StageDefaults {
+  stageIndex: number;
+  name: string;
+  startLevel: number;
+}
+
+/**
+ * When editing, merge the parsed list onto existing stages so that entries left
+ * blank can inherit prior values. Currently every entry must be provided
+ * explicitly (the modal pre-fills them), so this only validates ordering.
+ */
+function sortAndIndexStages(stages: RealmStageValues[]): RealmStageValues[] {
+  return stages
+    .slice()
+    .sort((a, b) => a.startLevel - b.startLevel)
+    .map((s, idx) => ({ ...s, stageIndex: idx }));
+}
+
+/**
+ * Decode the five modal fields into realm settings.
+ */
+export function parseRealmForm(input: RealmFormInput): RealmFormResult {
   const errors: string[] = [];
 
   // --- Field 1: name ---
@@ -80,57 +164,33 @@ export function parseRealmForm(
 
   // --- Field 2: order ---
   const rawOrder = input.order.trim();
-  let order = defaults?.order ?? 1;
-  if (rawOrder) {
-    const parsed = parseIntegerField(rawOrder);
-    if (parsed === null || parsed < 1) {
-      errors.push('Thứ tự phải là số nguyên lớn hơn hoặc bằng 1 (vd: `1`).');
-    } else {
-      order = parsed;
-    }
-  } else if (defaults?.order === undefined) {
-    errors.push('Thứ tự không được để trống.');
+  let order = 1;
+  const parsedOrder = parseIntegerField(rawOrder);
+  if (parsedOrder === null || parsedOrder < 1) {
+    errors.push('Thứ tự phải là số nguyên lớn hơn hoặc bằng 1 (vd: `1`).');
+  } else {
+    order = parsedOrder;
   }
 
-  // --- Field 3: sub-stages — "4" or "4 | Sơ Kỳ | Trung Kỳ | Hậu Kỳ | Đại Viên Mãn" ---
-  const rawSubStages = input.subStages.trim();
-  let subStageCount = defaults?.subStageCount ?? 4;
-  let subStageNames: string | null = defaults?.subStageNames ?? null;
+  // --- Field 3: sub-stages with explicit start levels ---
+  const { stages: parsedStages, errors: stageErrors } = parseStageList(input.stages);
+  errors.push(...stageErrors);
 
-  if (rawSubStages) {
-    const parts = splitPipe(rawSubStages);
-    const countPart = parts[0] ?? '';
-    const parsedCount = parseIntegerField(countPart);
-
-    if (
-      parsedCount === null ||
-      parsedCount < MIN_SUB_STAGE_COUNT ||
-      parsedCount > MAX_SUB_STAGE_COUNT
-    ) {
-      errors.push(
-        `Số tiểu cảnh giới phải nằm trong khoảng ${MIN_SUB_STAGE_COUNT}–${MAX_SUB_STAGE_COUNT} (vd: \`4\`).`,
-      );
-    } else {
-      subStageCount = parsedCount;
-      const names = parts.slice(1);
-      if (names.length === 0) {
-        // Only a count was supplied: fall back to auto-generated stage names.
-        subStageNames = null;
-      } else if (names.length !== parsedCount) {
-        errors.push(
-          `Đã nhập ${names.length} tên tiểu cảnh giới nhưng số lượng khai báo là ${parsedCount}. Hãy nhập đủ hoặc chỉ ghi mỗi con số.`,
-        );
-      } else {
-        subStageNames = JSON.stringify(names);
-      }
+  // Duplicates in start level (names are already unique-checked) are invalid
+  // regardless of input order; ordering itself is normalized later.
+  const seenLevels = new Set<number>();
+  for (const stage of parsedStages) {
+    if (seenLevels.has(stage.startLevel)) {
+      errors.push(`Cấp bắt đầu \`${stage.startLevel}\` bị trùng giữa các tiểu cảnh giới.`);
     }
+    seenLevels.add(stage.startLevel);
   }
 
   // --- Field 4: progression — "1 | 0.6 | 500" ---
   const rawProgression = input.progression.trim();
-  let xpMultiplier = defaults?.xpMultiplier ?? 1;
-  let baseBreakthroughRate = defaults?.baseBreakthroughRate ?? 0.6;
-  let breakthroughCost = defaults?.breakthroughCost ?? 0;
+  let xpMultiplier = 1;
+  let baseBreakthroughRate = 0.6;
+  let breakthroughCost = 0;
 
   if (rawProgression) {
     const parts = splitPipe(rawProgression);
@@ -171,8 +231,8 @@ export function parseRealmForm(
 
   // --- Field 5: tribulation — "co | 5" ---
   const rawTribulation = input.tribulation.trim();
-  let tribulationRequired = defaults?.tribulationRequired ?? false;
-  let tribulationBolts = defaults?.tribulationBolts ?? MIN_TRIBULATION_BOLTS;
+  let tribulationRequired = false;
+  let tribulationBolts = MIN_TRIBULATION_BOLTS;
 
   if (rawTribulation) {
     const parts = splitPipe(rawTribulation);
@@ -213,8 +273,7 @@ export function parseRealmForm(
     values: {
       name,
       order,
-      subStageCount,
-      subStageNames,
+      stages: sortAndIndexStages(parsedStages),
       xpMultiplier,
       baseBreakthroughRate,
       breakthroughCost,
@@ -224,21 +283,11 @@ export function parseRealmForm(
   };
 }
 
-/** Render current realm settings back into the pipe syntax for modal pre-fill. */
-export function formatSubStagesField(
-  subStageCount: number,
-  subStageNamesJson: string | null,
+/** Render current stages back into the `Tên:Cấp` syntax for modal pre-fill. */
+export function formatStagesField(
+  stages: readonly { name: string; startLevel: number }[],
 ): string {
-  if (!subStageNamesJson) return String(subStageCount);
-  try {
-    const parsed: unknown = JSON.parse(subStageNamesJson);
-    if (Array.isArray(parsed) && parsed.every((v) => typeof v === 'string')) {
-      return [String(subStageCount), ...parsed].join(' | ');
-    }
-  } catch {
-    // Malformed JSON: fall back to the count alone.
-  }
-  return String(subStageCount);
+  return stages.map((s) => `${s.name}:${s.startLevel}`).join(' | ');
 }
 
 export function formatProgressionField(

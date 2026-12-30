@@ -1,5 +1,5 @@
-import { randomFloat, pickOne, type Rng } from '../../utils/random.js';
-import { cumulativeXp, xpForLevel, type LadderStep } from './ladder.js';
+import { randomInt, randomFloat, pickOne, type Rng } from '../../utils/random.js';
+import { cumulativeXp, getStepForLevel, xpForLevel, type LadderStep } from './ladder.js';
 import { resolveXpCurve, type XpCurve } from './xpCurve.js';
 
 export interface BreakthroughEvent {
@@ -160,8 +160,28 @@ export interface FailurePenaltyResult {
   newXp: number;
   xpLost: number;
   droppedStage: boolean;
+  levelsDropped: number;
   newPity: number;
   injuredUntil: Date;
+}
+
+/**
+ * Resolve the level floor after a severe failure: never below the FIRST stage
+ * of the current realm, so a Trúc Cơ Sơ Kỳ cultivator can never be pushed back
+ * into Luyện Khí.
+ */
+function resolveRealmFloor(
+  ladder: readonly LadderStep[],
+  currentLevel: number,
+): number | null {
+  const realmId = getStepForLevel(currentLevel, ladder)?.realmId;
+  if (realmId === undefined) return null;
+
+  const realmStages = ladder
+    .filter((s) => s.realmId === realmId)
+    .map((s) => s.level)
+    .sort((a, b) => a - b);
+  return realmStages[0] ?? null;
 }
 
 export function computeFailurePenalty(
@@ -170,7 +190,10 @@ export function computeFailurePenalty(
   currentXp: number,
   currentPity: number,
   ladder: readonly LadderStep[],
-  cfg: FailurePenaltyConfig,
+  cfg: FailurePenaltyConfig & {
+    severeFailLevelLossMin: number;
+    severeFailLevelLossMax: number;
+  },
   now: Date = new Date(),
   rng: Rng = Math.random,
   curve: XpCurve = resolveXpCurve(null),
@@ -178,26 +201,36 @@ export function computeFailurePenalty(
   const newPity = clamp(Number((currentPity + cfg.pityStep).toFixed(4)), 0, cfg.pityMax);
   const injuredUntil = new Date(now.getTime() + cfg.injuryCooldownSec * 1000);
 
-  const currentStep = ladder[currentLevel - 1];
-  const prevStep = currentLevel > 1 ? ladder[currentLevel - 2] : undefined;
-  const canDropStage =
-    outcome === 'severe_fail' &&
-    Boolean(currentStep && prevStep && currentStep.realmId === prevStep.realmId);
+  const currentStep = getStepForLevel(currentLevel, ladder);
+  const realmFloor = currentStep ? resolveRealmFloor(ladder, currentLevel) : null;
 
-  if (canDropStage) {
-    const newLevel = currentLevel - 1;
+  const minLoss = Math.max(1, Math.floor(cfg.severeFailLevelLossMin));
+  const maxLoss = Math.max(minLoss, Math.floor(cfg.severeFailLevelLossMax));
+  const requestedLoss = randomInt(minLoss, maxLoss, rng);
+
+  // The floor is the start level of the current realm (stays inside the realm)
+  // and, while dropping, always lands on a real stage start level.
+  const canDropLevel =
+    outcome === 'severe_fail' && realmFloor !== null && currentLevel > realmFloor;
+
+  if (canDropLevel) {
+    // Drop exactly the rolled number of levels, never below the realm floor.
+    const newLevel = Math.max(realmFloor!, currentLevel - requestedLoss);
     const newXp = cumulativeXp(newLevel, ladder, curve);
+
     return {
       newLevel,
       newXp,
       xpLost: Math.max(0, currentXp - newXp),
       droppedStage: true,
+      levelsDropped: currentLevel - newLevel,
       newPity,
       injuredUntil,
     };
   }
 
-  // Normal fail (or severe fail in a 1-stage realm): lose % of current stage's XP, never drop level.
+  // Normal fail (or severe fail already at the realm floor): lose % of the
+  // current stage's XP without changing level.
   const floorXp = cumulativeXp(currentLevel, ladder, curve);
   const stageXp = xpForLevel(currentLevel, ladder, curve);
   const lossPct = randomFloat(cfg.breakthroughFailXpLossMin, cfg.breakthroughFailXpLossMax, rng);
@@ -209,6 +242,7 @@ export function computeFailurePenalty(
     newXp,
     xpLost: Math.max(0, currentXp - newXp),
     droppedStage: false,
+    levelsDropped: 0,
     newPity,
     injuredUntil,
   };

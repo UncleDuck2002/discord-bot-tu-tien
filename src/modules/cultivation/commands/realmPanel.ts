@@ -20,10 +20,10 @@ import { isBotAdmin } from '../../../core/permissions.js';
 import { prisma } from '../../../db/prisma.js';
 import { formatNumber, truncate } from '../../../utils/format.js';
 import { getRealmsAndLadder, invalidateLadderCache } from '../cultivationService.js';
-import { getRealmLevelRanges, parseSubStageNames } from '../ladder.js';
+import { getRealmLevelRanges } from '../ladder.js';
 import {
   formatProgressionField,
-  formatSubStagesField,
+  formatStagesField,
   formatTribulationField,
   parseRealmForm,
 } from '../realmForm.js';
@@ -81,7 +81,8 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
   } else if (!selected) {
     const lines = ranges.map(({ realm, minLevel, maxLevel }) => {
       const trib = realm.tribulationRequired ? ` • 🌩️${realm.tribulationBolts}` : '';
-      return `**#${realm.order} ${realm.name}** — Cấp \`${minLevel}–${maxLevel}\` (${realm.subStageCount} bậc)${trib}`;
+      const maxText = maxLevel === null ? '∞' : String(maxLevel);
+      return `**#${realm.order} ${realm.name}** — Cấp \`${minLevel}–${maxText}\` (${(realm.stages ?? []).length} bậc)${trib}`;
     });
     embed
       .setDescription(
@@ -90,12 +91,10 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
       .addFields({ name: 'Danh sách', value: truncate(lines.join('\n'), 1000) });
   } else {
     const range = ranges.find((r) => r.realm.id === selected.id);
-    const names = parseSubStageNames(selected.subStageCount, selected.subStageNames);
-    const stageRoles = await prisma.realmStageRole.findMany({
-      where: { realmId: selected.id },
-      orderBy: { stageIndex: 'asc' },
-    });
-    const stageRoleMap = new Map(stageRoles.map((s) => [s.stageIndex, s.roleId]));
+    const stages = (selected.stages ?? [])
+      .slice()
+      .sort((a, b) => a.stageIndex - b.stageIndex);
+    const maxText = range?.maxLevel === null || range?.maxLevel === undefined ? '∞' : String(range.maxLevel);
 
     embed
       .setDescription(`Đang chỉnh sửa: **#${selected.order} ${selected.name}**`)
@@ -103,7 +102,7 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
         {
           name: 'Thông tin chung',
           value: [
-            `Khoảng cấp: \`${range?.minLevel ?? '?'}–${range?.maxLevel ?? '?'}\``,
+            `Khoảng cấp: \`${range?.minLevel ?? '?'}–${maxText}\``,
             `Role đại cảnh giới: ${selected.roleId ? `<@&${selected.roleId}>` : 'Chưa gắn'}`,
             `Hệ số tu vi: \`×${selected.xpMultiplier}\``,
           ].join('\n'),
@@ -119,13 +118,13 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
           inline: true,
         },
         {
-          name: `Tiểu cảnh giới (${selected.subStageCount})`,
+          name: `Tiểu cảnh giới (${stages.length})`,
           value: truncate(
-            names
-              .map((n, idx) => {
-                const roleId = stageRoleMap.get(idx);
-                return `\`${idx + 1}.\` ${n}${roleId ? ` — <@&${roleId}>` : ''}`;
-              })
+            stages
+              .map(
+                (s) =>
+                  `\`${s.startLevel}.\` ${s.name}${s.roleId ? ` — <@&${s.roleId}>` : ''}`,
+              )
               .join('\n'),
             1000,
           ),
@@ -145,12 +144,16 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
       .setCustomId(SELECT_REALM_ID)
       .setPlaceholder('Chọn đại cảnh giới để chỉnh sửa...')
       .addOptions(
-        ranges.slice(0, 25).map(({ realm, minLevel, maxLevel }) => ({
-          label: truncate(`#${realm.order} ${realm.name}`, 100),
-          description: truncate(`Cấp ${minLevel}–${maxLevel} • ${realm.subStageCount} tiểu cảnh`, 100),
-          value: String(realm.id),
-          default: selected?.id === realm.id,
-        })),
+        ranges.slice(0, 25).map(({ realm, minLevel, maxLevel }) => {
+          const maxText = maxLevel === null ? '∞' : String(maxLevel);
+          const stageCount = (realm.stages ?? []).length;
+          return {
+            label: truncate(`#${realm.order} ${realm.name}`, 100),
+            description: truncate(`Cấp ${minLevel}–${maxText} • ${stageCount} tiểu cảnh`, 100),
+            value: String(realm.id),
+            default: selected?.id === realm.id,
+          };
+        }),
       );
     components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu));
   }
@@ -203,7 +206,9 @@ export async function buildRealmPanel(selectedRealmId?: number | null): Promise<
   return { embeds: [embed], components };
 }
 
-function buildRealmModal(realm: Realm | null): ModalBuilder {
+function buildRealmModal(
+  realm: (Realm & { stages?: Array<{ stageIndex: number; name: string; startLevel: number }> }) | null,
+): ModalBuilder {
   const isEdit = realm !== null;
   const modal = new ModalBuilder()
     .setCustomId(isEdit ? `${MODAL_PREFIX}:edit:${realm.id}` : `${MODAL_PREFIX}:add`)
@@ -225,13 +230,13 @@ function buildRealmModal(realm: Realm | null): ModalBuilder {
     .setMaxLength(4)
     .setPlaceholder('1');
 
-  const subStagesInput = new TextInputBuilder()
-    .setCustomId('substages')
-    .setLabel('Số tiểu cảnh | tên 1 | tên 2 | ...')
+  const stagesInput = new TextInputBuilder()
+    .setCustomId('stages')
+    .setLabel('Tiểu cảnh giới: Tên:Cấp | Tên:Cấp | ...')
     .setStyle(TextInputStyle.Paragraph)
-    .setRequired(false)
-    .setMaxLength(500)
-    .setPlaceholder('4 | Sơ Kỳ | Trung Kỳ | Hậu Kỳ | Đại Viên Mãn');
+    .setRequired(true)
+    .setMaxLength(1000)
+    .setPlaceholder('Sơ Kỳ:1 | Trung Kỳ:4 | Hậu Kỳ:7 | Đại Viên Mãn:9');
 
   const progressionInput = new TextInputBuilder()
     .setCustomId('progression')
@@ -250,9 +255,10 @@ function buildRealmModal(realm: Realm | null): ModalBuilder {
     .setPlaceholder('khong | 3');
 
   if (isEdit) {
+    const stages = (realm.stages ?? []).slice().sort((a, b) => a.stageIndex - b.stageIndex);
     nameInput.setValue(realm.name);
     orderInput.setValue(String(realm.order));
-    subStagesInput.setValue(formatSubStagesField(realm.subStageCount, realm.subStageNames));
+    stagesInput.setValue(formatStagesField(stages));
     progressionInput.setValue(
       formatProgressionField(
         realm.xpMultiplier,
@@ -268,7 +274,7 @@ function buildRealmModal(realm: Realm | null): ModalBuilder {
   modal.addComponents(
     new ActionRowBuilder<TextInputBuilder>().addComponents(nameInput),
     new ActionRowBuilder<TextInputBuilder>().addComponents(orderInput),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(subStagesInput),
+    new ActionRowBuilder<TextInputBuilder>().addComponents(stagesInput),
     new ActionRowBuilder<TextInputBuilder>().addComponents(progressionInput),
     new ActionRowBuilder<TextInputBuilder>().addComponents(tribulationInput),
   );
@@ -276,14 +282,17 @@ function buildRealmModal(realm: Realm | null): ModalBuilder {
   return modal;
 }
 
-function buildStageRoleComponents(realm: Realm): ActionRowBuilder<RoleSelectMenuBuilder>[] {
-  const names = parseSubStageNames(realm.subStageCount, realm.subStageNames);
+function buildStageRoleComponents(
+  realm: Realm & { stages: Array<{ stageIndex: number; name: string; startLevel: number }> },
+): ActionRowBuilder<RoleSelectMenuBuilder>[] {
   // Discord allows at most 5 action rows per message.
-  return names.slice(0, 5).map((name, idx) =>
+  return realm.stages.slice(0, 5).map((stage) =>
     new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(
       new RoleSelectMenuBuilder()
-        .setCustomId(`${SELECT_STAGE_ROLE_ID}:${realm.id}:${idx}`)
-        .setPlaceholder(truncate(`${idx + 1}. ${name} — chọn role (bỏ chọn để gỡ)`, 100))
+        .setCustomId(`${SELECT_STAGE_ROLE_ID}:${realm.id}:${stage.stageIndex}`)
+        .setPlaceholder(
+          truncate(`${stage.startLevel}. ${stage.name} — chọn role (bỏ chọn để gỡ)`, 100),
+        )
         .setMinValues(0)
         .setMaxValues(1),
     ),
@@ -338,7 +347,10 @@ async function handleStageRoleSelect(interaction: AnySelectMenuInteraction): Pro
   const stageIndex = Number.parseInt(parts[2] ?? '', 10);
   if (!Number.isInteger(realmId) || !Number.isInteger(stageIndex)) return;
 
-  const realm = await prisma.realm.findUnique({ where: { id: realmId } });
+  const realm = await prisma.realm.findUnique({
+    where: { id: realmId },
+    include: { stages: true },
+  });
   if (!realm) {
     await interaction.reply({
       content: 'Cảnh giới này không còn tồn tại.',
@@ -346,33 +358,35 @@ async function handleStageRoleSelect(interaction: AnySelectMenuInteraction): Pro
     });
     return;
   }
-  if (stageIndex < 0 || stageIndex >= realm.subStageCount) {
+
+  const stage = realm.stages.find((s) => s.stageIndex === stageIndex);
+  if (!stage) {
     await interaction.reply({
-      content: 'Tiểu cảnh giới này không còn hợp lệ (số tiểu cảnh đã thay đổi).',
+      content: 'Tiểu cảnh giới này không còn tồn tại (danh sách đã thay đổi).',
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
 
   const roleId = interaction.values[0] ?? null;
-  const names = parseSubStageNames(realm.subStageCount, realm.subStageNames);
-  const stageName = names[stageIndex] ?? `Tầng ${stageIndex + 1}`;
 
   if (roleId) {
-    await prisma.realmStageRole.upsert({
-      where: { realmId_stageIndex: { realmId, stageIndex } },
-      create: { realmId, stageIndex, roleId },
-      update: { roleId },
+    await prisma.realmStage.update({
+      where: { id: stage.id },
+      data: { roleId },
     });
   } else {
-    await prisma.realmStageRole.deleteMany({ where: { realmId, stageIndex } });
+    await prisma.realmStage.update({
+      where: { id: stage.id },
+      data: { roleId: null },
+    });
   }
   invalidateLadderCache();
 
   await interaction.reply({
     content: roleId
-      ? `✅ Đã gắn <@&${roleId}> cho tiểu cảnh giới **${stageName}** của **${realm.name}**.`
-      : `🗑️ Đã gỡ role tiểu cảnh giới **${stageName}** của **${realm.name}**.`,
+      ? `✅ Đã gắn <@&${roleId}> cho tiểu cảnh giới **${stage.name}** (cấp ${stage.startLevel}) của **${realm.name}**.`
+      : `🗑️ Đã gỡ role tiểu cảnh giới **${stage.name}** của **${realm.name}**.`,
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -392,7 +406,7 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
     }
 
     const realm = Number.isInteger(realmId)
-      ? await prisma.realm.findUnique({ where: { id: realmId } })
+      ? await prisma.realm.findUnique({ where: { id: realmId }, include: { stages: true } })
       : null;
     if (!realm) {
       await interaction.reply({
@@ -415,7 +429,7 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
 
   if (action === 'stages') {
     const realm = Number.isInteger(realmId)
-      ? await prisma.realm.findUnique({ where: { id: realmId } })
+      ? await prisma.realm.findUnique({ where: { id: realmId }, include: { stages: { orderBy: { stageIndex: 'asc' } } } })
       : null;
     if (!realm) {
       await interaction.reply({
@@ -425,9 +439,8 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
       return;
     }
 
-    const names = parseSubStageNames(realm.subStageCount, realm.subStageNames);
     const note =
-      realm.subStageCount > 5
+      realm.stages.length > 5
         ? `\n\n*Lưu ý: Discord chỉ cho phép 5 ô chọn mỗi tin nhắn. Hiển thị 5 tiểu cảnh đầu; dùng \`/canhgioi role-tieucanh\` cho các bậc còn lại.*`
         : '';
 
@@ -441,7 +454,12 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
           )
           .addFields({
             name: 'Các bậc',
-            value: truncate(names.map((n, i) => `\`${i + 1}.\` ${n}`).join('\n'), 1000),
+            value: truncate(
+              realm.stages
+                .map((s) => `\`${s.startLevel}.\` ${s.name}`)
+                .join('\n'),
+              1000,
+            ),
           }),
       ],
       components: buildStageRoleComponents(realm),
@@ -463,7 +481,7 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
     }
 
     await interaction.reply({
-      content: `⚠️ Xác nhận xóa vĩnh viễn đại cảnh giới **#${realm.order} ${realm.name}**?\nThao tác này cũng xóa toàn bộ role tiểu cảnh giới đã gắn.`,
+      content: `⚠️ Xác nhận xóa vĩnh viễn đại cảnh giới **#${realm.order} ${realm.name}**?\nThao tác này cũng xóa toàn bộ tiểu cảnh giới và role đã gắn.`,
       components: [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
@@ -508,7 +526,10 @@ async function handleRealmModal(interaction: ModalSubmitInteraction): Promise<vo
 
   const existing =
     mode === 'edit' && Number.isInteger(realmId)
-      ? await prisma.realm.findUnique({ where: { id: realmId } })
+      ? await prisma.realm.findUnique({
+          where: { id: realmId },
+          include: { stages: { orderBy: { stageIndex: 'asc' } } },
+        })
       : null;
 
   if (mode === 'edit' && !existing) {
@@ -519,27 +540,13 @@ async function handleRealmModal(interaction: ModalSubmitInteraction): Promise<vo
     return;
   }
 
-  const parsed = parseRealmForm(
-    {
-      name: interaction.fields.getTextInputValue('name'),
-      order: interaction.fields.getTextInputValue('order'),
-      subStages: interaction.fields.getTextInputValue('substages'),
-      progression: interaction.fields.getTextInputValue('progression'),
-      tribulation: interaction.fields.getTextInputValue('tribulation'),
-    },
-    existing
-      ? {
-          order: existing.order,
-          subStageCount: existing.subStageCount,
-          subStageNames: existing.subStageNames,
-          xpMultiplier: existing.xpMultiplier,
-          baseBreakthroughRate: existing.baseBreakthroughRate,
-          breakthroughCost: existing.breakthroughCost,
-          tribulationRequired: existing.tribulationRequired,
-          tribulationBolts: existing.tribulationBolts,
-        }
-      : undefined,
-  );
+  const parsed = parseRealmForm({
+    name: interaction.fields.getTextInputValue('name'),
+    order: interaction.fields.getTextInputValue('order'),
+    stages: interaction.fields.getTextInputValue('stages'),
+    progression: interaction.fields.getTextInputValue('progression'),
+    tribulation: interaction.fields.getTextInputValue('tribulation'),
+  });
 
   if (!parsed.ok) {
     await interaction.reply({
@@ -566,29 +573,63 @@ async function handleRealmModal(interaction: ModalSubmitInteraction): Promise<vo
     return;
   }
 
+  // Enforce globally unique start levels across all realms.
+  const ownStages = existing?.stages ?? [];
+  const foreignStartLevels = await prisma.realmStage.findMany({
+    where: existing ? { realm: { NOT: { id: existing.id } } } : {},
+    select: { startLevel: true, realm: { select: { name: true } } },
+  });
+  const foreignMap = new Map(foreignStartLevels.map((s) => [s.startLevel, s.realm.name]));
+  for (const stage of values.stages) {
+    const clash = foreignMap.get(stage.startLevel);
+    if (clash) {
+      await interaction.reply({
+        content: `❌ Cấp \`${stage.startLevel}\` đã thuộc tiểu cảnh giới của cảnh giới **${clash}**. Mỗi cấp chỉ có thể thuộc một tiểu cảnh giới.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+  }
+  void ownStages;
+
   if (existing) {
-    await prisma.realm.update({
-      where: { id: existing.id },
-      data: {
-        name: values.name,
-        order: values.order,
-        subStageCount: values.subStageCount,
-        subStageNames: values.subStageNames,
-        xpMultiplier: values.xpMultiplier,
-        baseBreakthroughRate: values.baseBreakthroughRate,
-        breakthroughCost: values.breakthroughCost,
-        tribulationRequired: values.tribulationRequired,
-        tribulationBolts: values.tribulationBolts,
-      },
-    });
-    // Drop stage roles that no longer exist after a sub-stage count reduction.
-    await prisma.realmStageRole.deleteMany({
-      where: { realmId: existing.id, stageIndex: { gte: values.subStageCount } },
+    await prisma.$transaction(async (tx) => {
+      await tx.realm.update({
+        where: { id: existing.id },
+        data: {
+          name: values.name,
+          order: values.order,
+          xpMultiplier: values.xpMultiplier,
+          baseBreakthroughRate: values.baseBreakthroughRate,
+          breakthroughCost: values.breakthroughCost,
+          tribulationRequired: values.tribulationRequired,
+          tribulationBolts: values.tribulationBolts,
+        },
+      });
+
+      // Replace the stage list wholesale, preserving stage role IDs where the
+      // stage index still exists.
+      const previousRoles = new Map(
+        existing.stages
+          .filter((s) => s.roleId)
+          .map((s) => [s.stageIndex, s.roleId as string]),
+      );
+
+      await tx.realmStage.deleteMany({ where: { realmId: existing.id } });
+      await tx.realmStage.createMany({
+        data: values.stages.map((s) => ({
+          realmId: existing.id,
+          stageIndex: s.stageIndex,
+          name: s.name,
+          startLevel: s.startLevel,
+          roleId: previousRoles.get(s.stageIndex) ?? null,
+        })),
+      });
     });
     invalidateLadderCache();
 
     await interaction.reply({
-      content: `✅ Đã cập nhật **#${values.order} ${values.name}**.\nBấm **Làm mới** trên bảng quản lý để xem thay đổi.`,
+      content: `✅ Đã cập nhật **#${values.order} ${values.name}** (${values.stages.length} tiểu cảnh giới).\nBấm **Làm mới** trên bảng quản lý để xem thay đổi.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -598,19 +639,24 @@ async function handleRealmModal(interaction: ModalSubmitInteraction): Promise<vo
     data: {
       name: values.name,
       order: values.order,
-      subStageCount: values.subStageCount,
-      subStageNames: values.subStageNames,
       xpMultiplier: values.xpMultiplier,
       baseBreakthroughRate: values.baseBreakthroughRate,
       breakthroughCost: values.breakthroughCost,
       tribulationRequired: values.tribulationRequired,
       tribulationBolts: values.tribulationBolts,
+      stages: {
+        create: values.stages.map((s) => ({
+          stageIndex: s.stageIndex,
+          name: s.name,
+          startLevel: s.startLevel,
+        })),
+      },
     },
   });
   invalidateLadderCache();
 
   await interaction.reply({
-    content: `✅ Đã thêm đại cảnh giới **#${created.order} ${created.name}** (${created.subStageCount} tiểu cảnh giới).\nBấm **Làm mới** trên bảng quản lý để xem danh sách mới.`,
+    content: `✅ Đã thêm đại cảnh giới **#${created.order} ${created.name}** (${values.stages.length} tiểu cảnh giới).\nBấm **Làm mới** trên bảng quản lý để xem danh sách mới.`,
     flags: MessageFlags.Ephemeral,
   });
 }

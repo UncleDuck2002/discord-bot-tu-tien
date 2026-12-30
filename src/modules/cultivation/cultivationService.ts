@@ -66,7 +66,7 @@ export async function getRealmsAndLadder(): Promise<{
   }
   const rows = await prisma.realm.findMany({
     orderBy: { order: 'asc' },
-    include: { stageRoles: true },
+    include: { stages: { orderBy: { stageIndex: 'asc' } } },
   });
   cachedRealms = rows;
   cachedLadder = buildLadder(rows);
@@ -147,8 +147,8 @@ export async function syncCultivationRoles(
   const managedRoleIds = new Set<string>();
   for (const r of realms) {
     if (r.roleId) managedRoleIds.add(r.roleId);
-    for (const sr of r.stageRoles ?? []) {
-      managedRoleIds.add(sr.roleId);
+    for (const st of r.stages ?? []) {
+      if (st.roleId) managedRoleIds.add(st.roleId);
     }
   }
   if (managedRoleIds.size === 0) return;
@@ -264,7 +264,14 @@ export async function grantXp(
   const { ladder } = await getRealmsAndLadder();
   const curve = resolveXpCurve(cfg.xpCurvePreset);
   const prevAdvance = resolveAdvance(current.cultivationXp, current.level, ladder, curve);
-  const advance = resolveAdvance(current.cultivationXp + amount, current.level, ladder, curve);
+
+  // While bottlenecked, newly earned XP is throttled by bottleneckXpRate
+  // (default 30%) to reward patience without ever discarding accumulated XP.
+  const effectiveAmount = prevAdvance.bottlenecked
+    ? Math.max(1, Math.round(amount * Math.max(0, cfg.bottleneckXpRate)))
+    : amount;
+
+  const advance = resolveAdvance(current.cultivationXp + effectiveAmount, current.level, ladder, curve);
 
   const dataToUpdate: {
     cultivationXp: number;
@@ -383,13 +390,8 @@ export async function adminSetXp(
   const [{ ladder }, cfg] = await Promise.all([getRealmsAndLadder(), getGuildConfig()]);
   const curve = resolveXpCurve(cfg.xpCurvePreset);
   const safeXp = Math.max(0, Math.floor(xp));
-  let level = 0;
-  while (
-    (ladder.length === 0 || level < ladder.length) &&
-    safeXp >= cumulativeXp(level + 1, ladder, curve)
-  ) {
-    level++;
-  }
+  const resolved = resolveAdvance(safeXp, 0, ladder, curve);
+  const level = resolved.newLevel;
   await prisma.cultivator.upsert({
     where: { userId },
     create: { userId, cultivationXp: safeXp, level },
@@ -406,19 +408,18 @@ export async function adminSetLevel(
 ): Promise<{ level: number; xp: number }> {
   const [{ ladder }, cfg] = await Promise.all([getRealmsAndLadder(), getGuildConfig()]);
   const curve = resolveXpCurve(cfg.xpCurvePreset);
-  const clamped =
-    ladder.length > 0
-      ? Math.max(0, Math.min(ladder.length, Math.floor(targetLevel)))
-      : Math.max(0, Math.floor(targetLevel));
+  const clamped = Math.max(0, Math.floor(targetLevel));
   const xp = cumulativeXp(clamped, ladder, curve);
+  const resolved = resolveAdvance(xp, clamped, ladder, curve);
+  const level = resolved.newLevel;
 
   await prisma.cultivator.upsert({
     where: { userId },
-    create: { userId, cultivationXp: xp, level: clamped },
-    update: { cultivationXp: xp, level: clamped },
+    create: { userId, cultivationXp: xp, level },
+    update: { cultivationXp: xp, level },
   });
-  if (member) await syncCultivationRoles(member, clamped);
-  return { level: clamped, xp };
+  if (member) await syncCultivationRoles(member, level);
+  return { level, xp };
 }
 
 export function formatRealmSummary(label: string, level: number, xp: number): string {

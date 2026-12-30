@@ -27,7 +27,8 @@ model GuildConfig {
   voiceXpPerMinute            Int       @default(10)
   voiceCountMuted             Boolean   @default(false)
   xpMultiplierMode            String    @default("highest") // "highest" | "stack"
-  xpCurvePreset               String    @default("lurkr")   // "lurkr" | "amari" | "mee6"
+  xpCurvePreset               String    @default("mee6")    // "lurkr" | "amari" | "mee6"
+  bottleneckXpRate            Float     @default(0.3)       // XP multiplier while bottlenecked (1 = no slowdown)
   levelUpChannelId            String?   // Heavenly Dao (Thiên Đạo) announcement channel
 
   // Cultivation notification settings
@@ -50,6 +51,8 @@ model GuildConfig {
   pityStep                    Float     @default(0.05)
   pityMax                     Float     @default(0.25)
   severeFailChance            Float     @default(0.1)
+  severeFailLevelLossMin      Int       @default(1)
+  severeFailLevelLossMax      Int       @default(3)
   randomEventChance           Float     @default(0.15)
   randomTribulationChance     Float     @default(0.1)
   tribulationBoltBaseRate     Float     @default(0.85)
@@ -142,8 +145,6 @@ model Realm {
   name                String           @unique
   order               Int              @unique
   roleId              String?
-  subStageCount       Int              @default(4)
-  subStageNames       String?          // Optional JSON string array
   xpMultiplier        Float            @default(1.0)
   baseBreakthroughRate Float           @default(0.6)
   breakthroughCost    Int              @default(0)
@@ -152,18 +153,23 @@ model Realm {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  stageRoles          RealmStageRole[]
+  stages              RealmStage[]
 }
 
-model RealmStageRole {
+/// A sub-stage inside a major realm, anchored to an explicit global start level.
+model RealmStage {
   id         Int    @id @default(autoincrement())
   realmId    Int
-  stageIndex Int    // 0-based index within the realm
-  roleId     String
+  stageIndex Int    // 0-based order inside the realm
+  name       String
+  startLevel Int    // Global level at which this sub-stage begins
+  roleId     String?
 
   realm      Realm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   @@unique([realmId, stageIndex])
+  @@unique([startLevel])
+  @@index([startLevel])
 }
 
 model XpExclusion {

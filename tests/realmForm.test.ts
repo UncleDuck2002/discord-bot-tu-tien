@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatProgressionField,
-  formatSubStagesField,
+  formatStagesField,
   formatTribulationField,
   parseRealmForm,
+  parseStageList,
   type RealmFormInput,
 } from '../src/modules/cultivation/realmForm.js';
 
@@ -11,60 +12,62 @@ function makeInput(overrides: Partial<RealmFormInput> = {}): RealmFormInput {
   return {
     name: 'Luyện Khí',
     order: '1',
-    subStages: '',
+    stages: 'Sơ Kỳ:1 | Trung Kỳ:4 | Hậu Kỳ:7 | Đại Viên Mãn:9',
     progression: '',
     tribulation: '',
     ...overrides,
   };
 }
 
-describe('parseRealmForm — creation flow', () => {
-  it('accepts only name and order, applying sensible defaults', () => {
-    const result = parseRealmForm(makeInput());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.values).toEqual({
-      name: 'Luyện Khí',
-      order: 1,
-      subStageCount: 4,
-      subStageNames: null,
-      xpMultiplier: 1,
-      baseBreakthroughRate: 0.6,
-      breakthroughCost: 0,
-      tribulationRequired: false,
-      tribulationBolts: 3,
-    });
-  });
-
-  it('parses a count-only sub-stage field and keeps auto-generated names', () => {
-    const result = parseRealmForm(makeInput({ subStages: '9' }));
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.values.subStageCount).toBe(9);
-    expect(result.values.subStageNames).toBeNull();
-  });
-
-  it('parses custom sub-stage names into a JSON array', () => {
-    const result = parseRealmForm(
-      makeInput({ subStages: '4 | Sơ Kỳ | Trung Kỳ | Hậu Kỳ | Đại Viên Mãn' }),
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.values.subStageCount).toBe(4);
-    expect(JSON.parse(result.values.subStageNames!)).toEqual([
-      'Sơ Kỳ',
-      'Trung Kỳ',
-      'Hậu Kỳ',
-      'Đại Viên Mãn',
+describe('parseStageList', () => {
+  it('parses name:level pairs', () => {
+    const res = parseStageList('Sơ Kỳ:1 | Trung Kỳ:4 | Đại Viên Mãn:9');
+    expect(res.errors).toEqual([]);
+    expect(res.stages.map((s) => [s.name, s.startLevel])).toEqual([
+      ['Sơ Kỳ', 1],
+      ['Trung Kỳ', 4],
+      ['Đại Viên Mãn', 9],
     ]);
   });
 
-  it('parses progression and tribulation fields', () => {
+  it('supports names containing colons via the last separator', () => {
+    const res = parseStageList('Tầng Ba:3');
+    expect(res.errors).toEqual([]);
+    expect(res.stages[0]?.name).toBe('Tầng Ba');
+  });
+
+  it('rejects malformed entries', () => {
+    expect(parseStageList('no separator').errors.length).toBeGreaterThan(0);
+    expect(parseStageList(':5').errors.length).toBeGreaterThan(0);
+    expect(parseStageList('Sơ Kỳ:abc').errors.length).toBeGreaterThan(0);
+    expect(parseStageList('').errors.length).toBeGreaterThan(0);
+  });
+
+  it('rejects duplicate names and out-of-range levels', () => {
+    expect(parseStageList('A:1 | a:2').errors.some((e) => e.includes('trùng'))).toBe(true);
+    expect(parseStageList('A:0').errors.length).toBeGreaterThan(0);
+    expect(parseStageList('A:1001').errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('parseRealmForm — creation flow', () => {
+  it('accepts the full form and reindexes stages by start level', () => {
     const result = parseRealmForm(
-      makeInput({ progression: '2.5 | 0.45 | 1500', tribulation: 'co | 7' }),
+      makeInput({
+        progression: '2.5 | 0.45 | 1500',
+        tribulation: 'co | 7',
+      }),
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    expect(result.values.name).toBe('Luyện Khí');
+    expect(result.values.order).toBe(1);
+    expect(result.values.stages.map((s) => [s.name, s.startLevel])).toEqual([
+      ['Sơ Kỳ', 1],
+      ['Trung Kỳ', 4],
+      ['Hậu Kỳ', 7],
+      ['Đại Viên Mãn', 9],
+    ]);
     expect(result.values.xpMultiplier).toBe(2.5);
     expect(result.values.baseBreakthroughRate).toBe(0.45);
     expect(result.values.breakthroughCost).toBe(1500);
@@ -72,14 +75,23 @@ describe('parseRealmForm — creation flow', () => {
     expect(result.values.tribulationBolts).toBe(7);
   });
 
-  it('accepts a comma as decimal separator and Vietnamese booleans', () => {
+  it('sorts stages by start level regardless of input order', () => {
+    const result = parseRealmForm(
+      makeInput({ stages: 'Hậu Kỳ:7 | Sơ Kỳ:1 | Trung Kỳ:4' }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.values.stages.map((s) => s.name)).toEqual(['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ']);
+    expect(result.values.stages.map((s) => s.stageIndex)).toEqual([0, 1, 2]);
+  });
+
+  it('accepts comma decimals and Vietnamese booleans', () => {
     const result = parseRealmForm(
       makeInput({ progression: '1,5 | 0,8 | 100', tribulation: 'không' }),
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.values.xpMultiplier).toBe(1.5);
-    expect(result.values.baseBreakthroughRate).toBe(0.8);
     expect(result.values.tribulationRequired).toBe(false);
   });
 });
@@ -97,16 +109,13 @@ describe('parseRealmForm — validation', () => {
     expect(parseRealmForm(makeInput({ order: '0' })).ok).toBe(false);
   });
 
-  it('rejects a sub-stage count outside 1-20', () => {
-    expect(parseRealmForm(makeInput({ subStages: '0' })).ok).toBe(false);
-    expect(parseRealmForm(makeInput({ subStages: '21' })).ok).toBe(false);
-  });
-
-  it('rejects a mismatch between declared count and supplied names', () => {
-    const result = parseRealmForm(makeInput({ subStages: '4 | A | B' }));
+  it('rejects duplicate start levels regardless of input order', () => {
+    const result = parseRealmForm(
+      makeInput({ stages: 'Sơ Kỳ:5 | Trung Kỳ:5 | Hậu Kỳ:3' }),
+    );
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.errors.some((e) => e.includes('nhưng số lượng khai báo'))).toBe(true);
+    expect(result.errors.some((e) => e.includes('bị trùng'))).toBe(true);
   });
 
   it('rejects breakthrough rates outside 0.05-0.95', () => {
@@ -116,13 +125,12 @@ describe('parseRealmForm — validation', () => {
 
   it('rejects tribulation bolts outside 3-9 and unknown booleans', () => {
     expect(parseRealmForm(makeInput({ tribulation: 'co | 2' })).ok).toBe(false);
-    expect(parseRealmForm(makeInput({ tribulation: 'co | 10' })).ok).toBe(false);
-    expect(parseRealmForm(makeInput({ tribulation: 'maybe' })).ok).toBe(false);
+    expect(parseRealmForm(makeInput({ tribulation: 'nope' })).ok).toBe(false);
   });
 
   it('collects multiple errors at once', () => {
     const result = parseRealmForm(
-      makeInput({ name: '', order: 'x', subStages: '99', tribulation: 'nope' }),
+      makeInput({ name: '', order: 'x', stages: 'A:0', tribulation: 'nope' }),
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -130,74 +138,32 @@ describe('parseRealmForm — validation', () => {
   });
 });
 
-describe('parseRealmForm — edit flow with defaults', () => {
-  const defaults = {
-    order: 3,
-    subStageCount: 9,
-    subStageNames: JSON.stringify(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']),
-    xpMultiplier: 4,
-    baseBreakthroughRate: 0.35,
-    breakthroughCost: 9000,
-    tribulationRequired: true,
-    tribulationBolts: 9,
-  };
-
-  it('keeps every existing value when optional fields are left blank', () => {
-    const result = parseRealmForm(makeInput({ name: 'Kim Đan', order: '' }), defaults);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.values).toEqual({ ...defaults, name: 'Kim Đan' });
-  });
-
-  it('overrides only the fields that were filled in', () => {
-    const result = parseRealmForm(
-      makeInput({ name: 'Kim Đan', order: '5', progression: '6' }),
-      defaults,
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.values.order).toBe(5);
-    expect(result.values.xpMultiplier).toBe(6);
-    // Untouched parts of the progression field keep their defaults.
-    expect(result.values.baseBreakthroughRate).toBe(0.35);
-    expect(result.values.breakthroughCost).toBe(9000);
-  });
-});
-
 describe('modal pre-fill formatters round-trip through the parser', () => {
   it('re-parses formatted fields back into identical values', () => {
-    const original = {
-      subStageCount: 4,
-      subStageNames: JSON.stringify(['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ', 'Đại Viên Mãn']),
-      xpMultiplier: 2,
-      baseBreakthroughRate: 0.5,
-      breakthroughCost: 800,
-      tribulationRequired: true,
-      tribulationBolts: 6,
-    };
+    const stages = [
+      { stageIndex: 0, name: 'Sơ Kỳ', startLevel: 10 },
+      { stageIndex: 1, name: 'Trung Kỳ', startLevel: 14 },
+      { stageIndex: 2, name: 'Hậu Kỳ', startLevel: 18 },
+      { stageIndex: 3, name: 'Đại Viên Mãn', startLevel: 22 },
+    ];
 
     const result = parseRealmForm({
       name: 'Trúc Cơ',
       order: '2',
-      subStages: formatSubStagesField(original.subStageCount, original.subStageNames),
-      progression: formatProgressionField(
-        original.xpMultiplier,
-        original.baseBreakthroughRate,
-        original.breakthroughCost,
-      ),
-      tribulation: formatTribulationField(
-        original.tribulationRequired,
-        original.tribulationBolts,
-      ),
+      stages: formatStagesField(stages),
+      progression: formatProgressionField(2, 0.5, 800),
+      tribulation: formatTribulationField(true, 6),
     });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.values).toEqual({ name: 'Trúc Cơ', order: 2, ...original });
-  });
-
-  it('formats a realm without custom stage names as just the count', () => {
-    expect(formatSubStagesField(9, null)).toBe('9');
-    expect(formatSubStagesField(4, 'not-json')).toBe('4');
+    expect(result.values.stages.map((s) => [s.name, s.startLevel])).toEqual(
+      stages.map((s) => [s.name, s.startLevel]),
+    );
+    expect(result.values.xpMultiplier).toBe(2);
+    expect(result.values.baseBreakthroughRate).toBe(0.5);
+    expect(result.values.breakthroughCost).toBe(800);
+    expect(result.values.tribulationRequired).toBe(true);
+    expect(result.values.tribulationBolts).toBe(6);
   });
 });

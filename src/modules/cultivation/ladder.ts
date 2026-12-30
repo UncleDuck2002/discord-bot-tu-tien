@@ -5,25 +5,25 @@ export interface RealmInput {
   name: string;
   order: number;
   roleId: string | null;
-  subStageCount: number;
-  subStageNames: string | null; // JSON array string
   xpMultiplier: number;
   baseBreakthroughRate: number;
   breakthroughCost: number;
   tribulationRequired: boolean;
   tribulationBolts: number;
-  stageRoles?: Array<{ stageIndex: number; roleId: string }>;
+  stages?: Array<{ stageIndex: number; name: string; startLevel: number; roleId: string | null }>;
 }
 
 export interface LadderStep {
-  level: number; // 1-based global level
+  level: number; // global level at which this sub-stage begins
   realmId: number;
   realmName: string;
   realmOrder: number;
   realmRoleId: string | null;
-  stageIndex: number; // 0-based
+  stageIndex: number; // 0-based order within the realm
   stageName: string;
   stageRoleId: string | null;
+  startLevel: number;
+  nextStartLevel: number | null; // level at which the next sub-stage begins
   isFirstStageOfRealm: boolean;
   isLastStageOfRealm: boolean;
   xpMultiplier: number;
@@ -32,89 +32,92 @@ export interface LadderStep {
 export interface RealmLevelRange {
   realm: RealmInput;
   minLevel: number;
-  maxLevel: number;
+  maxLevel: number | null; // start of the next realm minus 1, or null for the last realm
 }
 
-const DEFAULT_FOUR_STAGE_NAMES = ['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ', 'Đại Viên Mãn'] as const;
-
-export function parseSubStageNames(
-  subStageCount: number,
-  rawJson: string | null,
-): string[] {
-  const count = Math.max(1, Math.floor(subStageCount));
-  if (rawJson) {
-    try {
-      const parsed: unknown = JSON.parse(rawJson);
-      if (
-        Array.isArray(parsed) &&
-        parsed.length >= count &&
-        parsed.every((item) => typeof item === 'string' && item.trim().length > 0)
-      ) {
-        return parsed.slice(0, count).map((s) => s.trim());
-      }
-    } catch {
-      // Fallback to defaults if stored JSON is malformed.
-    }
-  }
-
-  if (count === 4) {
-    return [...DEFAULT_FOUR_STAGE_NAMES];
-  }
-  return Array.from({ length: count }, (_, idx) => `Tầng ${idx + 1}`);
-}
-
+/**
+ * Build the global level ladder from realms whose sub-stages carry explicit
+ * start levels. Levels between two sub-stages belong to the earlier stage, so
+ * a gap (e.g. Sơ Kỳ:10 → Trung Kỳ:14) simply means Trung Kỳ begins at level 14.
+ */
 export function buildLadder(realms: readonly RealmInput[]): LadderStep[] {
-  const sorted = realms.slice().sort((a, b) => a.order - b.order);
+  const sorted = realms
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .filter((r) => (r.stages ?? []).length > 0);
+
   const steps: LadderStep[] = [];
 
-  for (const realm of sorted) {
-    const count = Math.max(1, Math.floor(realm.subStageCount));
-    const names = parseSubStageNames(count, realm.subStageNames);
-    const stageRoleMap = new Map<number, string>();
-    for (const sr of realm.stageRoles ?? []) {
-      stageRoleMap.set(sr.stageIndex, sr.roleId);
-    }
+  for (let ri = 0; ri < sorted.length; ri++) {
+    const realm = sorted[ri]!;
+    const stages = (realm.stages ?? [])
+      .slice()
+      .sort((a, b) => a.stageIndex - b.stageIndex);
 
-    for (let i = 0; i < count; i++) {
+    for (let si = 0; si < stages.length; si++) {
+      const stage = stages[si]!;
+      const nextStage = stages[si + 1];
+      const nextRealm = sorted[ri + 1];
+      const nextRealmFirstStage = nextRealm?.stages?.[0];
+
+      // The stage ends where the next sub-stage (or the next realm's first
+      // sub-stage) begins. The final stage of the final realm has no end.
+      const nextStartLevel =
+        nextStage?.startLevel ??
+        (nextRealmFirstStage && nextRealmFirstStage.startLevel > stage.startLevel
+          ? nextRealmFirstStage.startLevel
+          : null);
+
       steps.push({
-        level: steps.length + 1,
+        level: stage.startLevel,
         realmId: realm.id,
         realmName: realm.name,
         realmOrder: realm.order,
         realmRoleId: realm.roleId,
-        stageIndex: i,
-        stageName: names[i] ?? `Tầng ${i + 1}`,
-        stageRoleId: stageRoleMap.get(i) ?? null,
-        isFirstStageOfRealm: i === 0,
-        isLastStageOfRealm: i === count - 1,
+        stageIndex: si,
+        stageName: stage.name,
+        stageRoleId: stage.roleId,
+        startLevel: stage.startLevel,
+        nextStartLevel,
+        isFirstStageOfRealm: si === 0,
+        isLastStageOfRealm: si === stages.length - 1,
         xpMultiplier: realm.xpMultiplier > 0 ? realm.xpMultiplier : 1,
       });
     }
   }
 
-  return steps;
+  // Guard against duplicate start levels from misconfigured data.
+  const seen = new Set<number>();
+  for (const step of steps) {
+    if (seen.has(step.level)) {
+      throw new Error(`Duplicate realm stage start level: ${step.level}`);
+    }
+    seen.add(step.level);
+  }
+
+  return steps.sort((a, b) => a.level - b.level);
 }
 
 export function getRealmLevelRanges(realms: readonly RealmInput[]): RealmLevelRange[] {
-  const sorted = realms.slice().sort((a, b) => a.order - b.order);
-  const ranges: RealmLevelRange[] = [];
-  let cursor = 1;
-  for (const realm of sorted) {
-    const count = Math.max(1, Math.floor(realm.subStageCount));
-    ranges.push({
-      realm,
-      minLevel: cursor,
-      maxLevel: cursor + count - 1,
-    });
-    cursor += count;
-  }
-  return ranges;
+  const sorted = realms
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .filter((r) => (r.stages ?? []).length > 0);
+
+  return sorted.map((realm, idx) => {
+    const stages = (realm.stages ?? []).slice().sort((a, b) => a.stageIndex - b.stageIndex);
+    const minLevel = Math.min(...stages.map((s) => s.startLevel));
+    const nextRealm = sorted[idx + 1];
+    const nextFirst = nextRealm?.stages?.[0];
+    const maxLevel = nextFirst ? nextFirst.startLevel - 1 : null;
+    return { realm, minLevel, maxLevel };
+  });
 }
 
 /**
  * XP required to advance from (level - 1) to level.
- * Uses the configured polynomial XP curve (Lurkr by default) multiplied by the
- * realm's xpMultiplier (1 if ladder is empty or level is out of bounds).
+ * Uses the configured polynomial XP curve (MEE6 by default) multiplied by the
+ * realm's xpMultiplier of the level being entered.
  */
 export function xpForLevel(
   level: number,
@@ -123,7 +126,7 @@ export function xpForLevel(
 ): number {
   if (level <= 0) return 0;
   const base = xpForSingleLevel(curve, level);
-  const step = ladder[level - 1];
+  const step = ladder.length > 0 ? findStepForLevel(level, ladder) : null;
   const mult = step ? step.xpMultiplier : 1;
   return Math.max(1, Math.round(base * mult));
 }
@@ -149,14 +152,36 @@ export interface AdvanceResult {
   stageUps: number[];
 }
 
+/** Stage whose range contains `level`; null for level <= 0 or an empty ladder. */
+function findStepForLevel(level: number, ladder: readonly LadderStep[]): LadderStep | null {
+  if (ladder.length === 0 || level <= 0) return null;
+  let current: LadderStep | null = null;
+  for (const step of ladder) {
+    if (step.level <= level) {
+      current = step;
+    } else {
+      break;
+    }
+  }
+  return current;
+}
+
+/** Whether a later major realm exists after the given stage. */
+function hasLaterRealm(step: LadderStep, ladder: readonly LadderStep[]): boolean {
+  return ladder.some((s) => s.realmOrder > step.realmOrder);
+}
+
 /**
  * Resolve automatic level progression from total XP and current saved level.
+ *
+ * Levels increase continuously (1, 2, 3, …) like any standard XP bot; the
+ * realm stage is derived from the level (e.g. level 16 → Trúc Cơ Trung Kỳ).
+ *
  * - Empty ladder: classic uncapped numeric leveling.
- * - Level 0 (Phàm Nhân): automatically enters level 1 once XP suffices.
- * - Within the same realm: advances automatically.
- * - At the last stage of a realm with a next realm: bottlenecks and caps XP at the next threshold.
- * - At the final stage of the final realm: stops leveling but does NOT cap XP (for leaderboard).
- * - Saved level exceeding ladder length (e.g., admin deleted a realm): clamped to max ladder level.
+ * - Reaching the last sub-stage of a realm (when a later realm exists) stops
+ *   progression: the level holds and XP is NEVER discarded — the surplus is
+ *   spent automatically right after a successful breakthrough.
+ * - The final stage of the final realm keeps leveling forever for the leaderboard.
  */
 export function resolveAdvance(
   totalXp: number,
@@ -169,7 +194,6 @@ export function resolveAdvance(
   const stageUps: number[] = [];
 
   if (ladder.length === 0) {
-    // Classic uncapped leveling when no realms are configured yet.
     while (safeXp >= cumulativeXp(level + 1, ladder, curve)) {
       level++;
       stageUps.push(level);
@@ -177,60 +201,49 @@ export function resolveAdvance(
     return { newLevel: level, cappedXp: safeXp, bottlenecked: false, stageUps };
   }
 
-  // Clamp if saved level exceeds current ladder length (e.g. realm deleted by admin).
-  if (level > ladder.length) {
-    level = ladder.length;
-  }
-
-  let xp = safeXp;
+  const stageStartLevels = new Set(ladder.map((s) => s.level));
   let bottlenecked = false;
 
-  while (true) {
-    const currentStep = level > 0 ? ladder[level - 1] : undefined;
-    const nextStep = ladder[level]; // level + 1
-
-    if (!nextStep) {
-      // Reached the final stage of the final realm — keep accumulating XP for ranking.
-      break;
-    }
-
+  // Guard against pathological ladders; a valid ladder has <= MAX_LEVEL stages.
+  for (let guard = 0; guard < 100_000; guard++) {
     const threshold = cumulativeXp(level + 1, ladder, curve);
-    const needsBreakthrough = Boolean(currentStep && currentStep.isLastStageOfRealm);
+    if (safeXp < threshold) break;
 
-    if (needsBreakthrough) {
-      if (xp >= threshold) {
-        xp = threshold;
-        bottlenecked = true;
-      }
+    const currentStep = findStepForLevel(level, ladder);
+    if (
+      currentStep &&
+      currentStep.isLastStageOfRealm &&
+      hasLaterRealm(currentStep, ladder)
+    ) {
+      // Bottleneck: hold the level, keep ALL accumulated XP (no data loss).
+      bottlenecked = true;
       break;
     }
 
-    if (xp >= threshold) {
-      level++;
+    level++;
+    if (stageStartLevels.has(level)) {
       stageUps.push(level);
-    } else {
-      break;
     }
   }
 
-  return { newLevel: level, cappedXp: xp, bottlenecked, stageUps };
+  return { newLevel: level, cappedXp: safeXp, bottlenecked, stageUps };
 }
 
+/** Stage whose range contains `level`, or the closest stage at/below it. */
 export function getStepForLevel(
   level: number,
   ladder: readonly LadderStep[],
 ): LadderStep | null {
-  if (level <= 0 || level > ladder.length) return null;
-  return ladder[level - 1] ?? null;
+  return findStepForLevel(level, ladder);
 }
 
 export function describeLevel(level: number, ladder: readonly LadderStep[]): string {
-  if (level <= 0) {
-    return ladder.length > 0 ? 'Phàm Nhân' : 'Level 0';
+  if (ladder.length === 0) {
+    return `Level ${Math.max(0, level)}`;
   }
-  const step = ladder[level - 1];
-  if (!step) {
-    return `Level ${level}`;
-  }
+  if (level <= 0) return 'Phàm Nhân';
+
+  const step = getStepForLevel(level, ladder);
+  if (!step) return `Level ${level}`;
   return `${step.realmName} ${step.stageName}`;
 }

@@ -50,10 +50,10 @@ export const tuviCommand = defineCommand({
     const advance = resolveAdvance(cultivator.cultivationXp, cultivator.level, ladder, curve);
     const displayLevel = advance.newLevel;
     const rank = await getXpRank(target.id, displayLevel, cultivator.cultivationXp);
-    const isMaxRealm = ladder.length > 0 && displayLevel >= ladder.length;
+    const isMaxRealm = false;
 
     const currentFloor = cumulativeXp(displayLevel, ladder, curve);
-    const neededStageXp = isMaxRealm ? 0 : xpForLevel(displayLevel + 1, ladder, curve);
+    const neededStageXp = xpForLevel(displayLevel + 1, ladder, curve);
     const currentStageXp = Math.max(0, cultivator.cultivationXp - currentFloor);
     const progressPct =
       isMaxRealm || advance.bottlenecked

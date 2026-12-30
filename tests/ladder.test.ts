@@ -4,126 +4,162 @@ import {
   cumulativeXp,
   describeLevel,
   getRealmLevelRanges,
+  getStepForLevel,
   resolveAdvance,
   xpForLevel,
   type RealmInput,
 } from '../src/modules/cultivation/ladder.js';
+import { XP_CURVE_PRESETS, type XpCurve } from '../src/modules/cultivation/xpCurve.js';
 
-const sampleRealms: RealmInput[] = [
-  {
-    id: 1,
-    name: 'Luyện Khí',
-    order: 1,
-    roleId: 'r1',
-    subStageCount: 3,
-    subStageNames: null,
+const curve: XpCurve = XP_CURVE_PRESETS.mee6;
+
+function makeStage(stageIndex: number, name: string, startLevel: number) {
+  return { stageIndex, name, startLevel, roleId: null };
+}
+
+function makeRealm(
+  id: number,
+  order: number,
+  stages: Array<[string, number]>,
+  overrides: Partial<RealmInput> = {},
+): RealmInput {
+  return {
+    id,
+    name: `Realm${id}`,
+    order,
+    roleId: `r${id}`,
     xpMultiplier: 1,
-    baseBreakthroughRate: 0.8,
+    baseBreakthroughRate: 0.6,
     breakthroughCost: 0,
     tribulationRequired: false,
     tribulationBolts: 3,
-  },
-  {
-    id: 2,
-    name: 'Trúc Cơ',
-    order: 2,
-    roleId: 'r2',
-    subStageCount: 4,
-    subStageNames: null,
-    xpMultiplier: 2,
-    baseBreakthroughRate: 0.6,
-    breakthroughCost: 500,
-    tribulationRequired: false,
-    tribulationBolts: 3,
-  },
-  {
-    id: 3,
-    name: 'Kim Đan',
-    order: 3,
-    roleId: 'r3',
-    subStageCount: 2,
-    subStageNames: JSON.stringify(['Nhất Chuyển', 'Cửu Chuyển']),
-    xpMultiplier: 3,
-    baseBreakthroughRate: 0.4,
-    breakthroughCost: 2000,
-    tribulationRequired: true,
-    tribulationBolts: 5,
-  },
+    stages: stages.map(([name, startLevel], idx) => makeStage(idx, name, startLevel)),
+    ...overrides,
+  };
+}
+
+// Matches the plan example: Luyện Khí 1–9 (4 stages), Trúc Cơ 10–24 (4 stages).
+const sampleRealms: RealmInput[] = [
+  makeRealm(1, 1, [
+    ['Sơ Kỳ', 1],
+    ['Trung Kỳ', 4],
+    ['Hậu Kỳ', 7],
+    ['Đại Viên Mãn', 9],
+  ]),
+  makeRealm(2, 2, [
+    ['Sơ Kỳ', 10],
+    ['Trung Kỳ', 14],
+    ['Hậu Kỳ', 18],
+    ['Đại Viên Mãn', 22],
+  ]),
 ];
 
-describe('cultivation ladder', () => {
-  it('builds default and custom sub-stage names and level ranges', () => {
+describe('cultivation ladder with explicit start levels', () => {
+  it('builds the ladder honoring start levels, including gaps', () => {
     const ladder = buildLadder(sampleRealms);
-    expect(ladder).toHaveLength(9);
-    expect(ladder[0]?.stageName).toBe('Tầng 1');
-    expect(ladder[2]?.isLastStageOfRealm).toBe(true);
-    expect(ladder[3]?.stageName).toBe('Sơ Kỳ');
-    expect(ladder[6]?.stageName).toBe('Đại Viên Mãn');
-    expect(ladder[7]?.stageName).toBe('Nhất Chuyển');
-    expect(ladder[8]?.stageName).toBe('Cửu Chuyển');
+    expect(ladder.map((s) => s.level)).toEqual([1, 4, 7, 9, 10, 14, 18, 22]);
+    expect(ladder[0]?.stageName).toBe('Sơ Kỳ');
+    expect(ladder[3]?.stageName).toBe('Đại Viên Mãn');
+    expect(ladder[3]?.isLastStageOfRealm).toBe(true);
+    expect(ladder[4]?.realmName).toBe('Realm2');
+    expect(ladder[4]?.isFirstStageOfRealm).toBe(true);
+  });
 
-    const ranges = getRealmLevelRanges(sampleRealms);
-    expect(ranges.map((r) => [r.realm.name, r.minLevel, r.maxLevel])).toEqual([
-      ['Luyện Khí', 1, 3],
-      ['Trúc Cơ', 4, 7],
-      ['Kim Đan', 8, 9],
-    ]);
+  it('resolves the stage for any level inside a gap', () => {
+    const ladder = buildLadder(sampleRealms);
+    // Stages: Sơ Kỳ 1–3, Trung Kỳ 4–6, Hậu Kỳ 7–8, Đại Viên Mãn 9.
+    expect(getStepForLevel(2, ladder)?.stageName).toBe('Sơ Kỳ');
+    expect(getStepForLevel(6, ladder)?.stageName).toBe('Trung Kỳ');
+    expect(getStepForLevel(8, ladder)?.stageName).toBe('Hậu Kỳ');
+    // Level 12 → Trúc Cơ Sơ Kỳ (10–13).
+    expect(getStepForLevel(12, ladder)?.stageName).toBe('Sơ Kỳ');
+    expect(getStepForLevel(12, ladder)?.realmName).toBe('Realm2');
+  });
 
+  it('describes levels as realm + stage names', () => {
+    const ladder = buildLadder(sampleRealms);
     expect(describeLevel(0, ladder)).toBe('Phàm Nhân');
-    expect(describeLevel(5, ladder)).toBe('Trúc Cơ Trung Kỳ');
-    expect(describeLevel(0, [])).toBe('Level 0');
-    expect(describeLevel(12, [])).toBe('Level 12');
+    expect(describeLevel(1, ladder)).toBe('Realm1 Sơ Kỳ');
+    expect(describeLevel(8, ladder)).toBe('Realm1 Hậu Kỳ');
+    expect(describeLevel(9, ladder)).toBe('Realm1 Đại Viên Mãn');
+    expect(describeLevel(16, ladder)).toBe('Realm2 Trung Kỳ');
+    // Above the last stage start, still reports the final stage.
+    expect(describeLevel(500, ladder)).toBe('Realm2 Đại Viên Mãn');
+  });
+
+  it('reports level ranges per realm (last realm unbounded)', () => {
+    const ranges = getRealmLevelRanges(sampleRealms);
+    expect(ranges.map((r) => [r.minLevel, r.maxLevel])).toEqual([
+      [1, 9],
+      [10, null],
+    ]);
   });
 
   it('handles classic uncapped leveling when ladder is empty', () => {
-    const res = resolveAdvance(1000, 0, []);
+    const res = resolveAdvance(1000, 0, [], curve);
     expect(res.bottlenecked).toBe(false);
     expect(res.newLevel).toBeGreaterThan(2);
     expect(res.cappedXp).toBe(1000);
   });
 
-  it('enters first realm automatically and bottlenecks at the end of a realm', () => {
+  it('advances automatically through sub-stages and bottlenecks at realm end', () => {
     const ladder = buildLadder(sampleRealms);
-    const l3Threshold = cumulativeXp(3, ladder);
-    const l4Threshold = cumulativeXp(4, ladder);
+    const l14Threshold = cumulativeXp(14, ladder, curve);
 
-    // Massive XP from level 0 should advance through Luyện Khí and stop at Luyện Khí Tầng 3 bottleneck.
-    const res = resolveAdvance(l4Threshold + 9999, 0, ladder);
-    expect(res.newLevel).toBe(3);
-    expect(res.stageUps).toEqual([1, 2, 3]);
+    // Massive XP from level 0 should stop at Luyện Khí Đại Viên Mãn (level 9,
+    // the last stage of the first realm) because Trúc Cơ starts at level 10.
+    const res = resolveAdvance(l14Threshold + 9999, 0, ladder, curve);
+    expect(res.newLevel).toBe(9);
+    expect(res.stageUps).toEqual([1, 4, 7, 9]);
     expect(res.bottlenecked).toBe(true);
-    expect(res.cappedXp).toBe(l4Threshold);
-
-    // Right at level 3 floor, not bottlenecked yet.
-    const notFull = resolveAdvance(l3Threshold + 10, 3, ladder);
-    expect(notFull.newLevel).toBe(3);
-    expect(notFull.bottlenecked).toBe(false);
+    // XP is NEVER lost at the bottleneck.
+    expect(res.cappedXp).toBe(l14Threshold + 9999);
   });
 
-  it('does not cap XP at the final stage of the final realm', () => {
+  it('never loses accumulated XP at the bottleneck (P0 regression test)', () => {
     const ladder = buildLadder(sampleRealms);
-    const maxLevel = ladder.length;
-    const hugeXp = cumulativeXp(maxLevel, ladder) + 50_000;
-    const res = resolveAdvance(hugeXp, maxLevel - 1, ladder);
-    expect(res.newLevel).toBe(maxLevel);
+    const l10Threshold = cumulativeXp(10, ladder, curve);
+    const hugeXp = l10Threshold + 50_000;
+
+    const res = resolveAdvance(hugeXp, 9, ladder, curve);
+    expect(res.newLevel).toBe(9);
+    expect(res.bottlenecked).toBe(true);
+    expect(res.cappedXp).toBe(hugeXp); // full XP preserved
+  });
+
+  it('keeps leveling and accumulating XP past the final realm', () => {
+    const ladder = buildLadder(sampleRealms);
+    const maxStart = ladder[ladder.length - 1]!.level; // 22
+    const hugeXp = cumulativeXp(maxStart + 5, ladder, curve) + 1000;
+    const res = resolveAdvance(hugeXp, maxStart, ladder, curve);
+    expect(res.newLevel).toBeGreaterThanOrEqual(maxStart + 5);
     expect(res.bottlenecked).toBe(false);
     expect(res.cappedXp).toBe(hugeXp);
   });
 
-  it('clamps saved level when realms are deleted', () => {
-    const ladder = buildLadder(sampleRealms.slice(0, 1)); // length 3
-    const res = resolveAdvance(5000, 7, ladder);
-    expect(res.newLevel).toBe(3);
+  it('applies realm xpMultiplier to the level being entered', () => {
+    const custom = [
+      makeRealm(1, 1, [['Sơ Kỳ', 1]], { xpMultiplier: 1 }),
+      makeRealm(2, 2, [['Sơ Kỳ', 10]], { xpMultiplier: 2 }),
+    ];
+    const ladder = buildLadder(custom);
+    // Level 1 (Realm1, ×1) base MEE6 cost = 100.
+    expect(xpForLevel(1, ladder, curve)).toBe(100);
+    // Level 10 (Realm2, ×2): MEE6 total(10)−total(9) = 4675−3720 = 955 → ×2 = 1910.
+    expect(xpForLevel(10, ladder, curve)).toBe(1910);
   });
 
-  it('applies realm xpMultiplier in xpForLevel using the Lurkr curve', () => {
-    const ladder = buildLadder(sampleRealms);
-    // Lurkr total XP = 50n² − 100n + 150.
-    // Level 1 cost = total(1) − total(0) = 100 − 0 = 100, realm multiplier ×1.
-    const lvl1 = xpForLevel(1, ladder);
-    // Level 4 cost = total(4) − total(3) = 550 − 300 = 250, Trúc Cơ multiplier ×2 → 500.
-    const lvl4 = xpForLevel(4, ladder);
-    expect(lvl1).toBe(100);
-    expect(lvl4).toBe(500);
+  it('throws on duplicate start levels', () => {
+    const bad = [
+      makeRealm(1, 1, [['Sơ Kỳ', 1]]),
+      makeRealm(2, 2, [['Sơ Kỳ', 1]]),
+    ];
+    expect(() => buildLadder(bad)).toThrow(/Duplicate realm stage start level/);
+  });
+
+  it('ignores realms without stages', () => {
+    const mixed = [...sampleRealms, makeRealm(3, 3, [])];
+    const ladder = buildLadder(mixed);
+    expect(ladder.map((s) => s.level)).toEqual([1, 4, 7, 9, 10, 14, 18, 22]);
   });
 });

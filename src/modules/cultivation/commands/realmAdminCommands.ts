@@ -10,7 +10,7 @@ import {
   getRealmsAndLadder,
   invalidateLadderCache,
 } from '../cultivationService.js';
-import { describeLevel, getRealmLevelRanges, parseSubStageNames } from '../ladder.js';
+import { describeLevel, getRealmLevelRanges } from '../ladder.js';
 import { buildRealmPanel } from './realmPanel.js';
 import { buildNotificationPanel } from './notificationPanel.js';
 import {
@@ -35,43 +35,15 @@ export const canhGioiCommand = defineCommand({
       description: 'Mở bảng cài đặt thông báo cảnh giới và tu vi',
     },
     {
-      name: 'them',
-      description: 'Thêm một đại cảnh giới mới',
-      options: [
-        { name: 'ten', description: 'Tên đại cảnh giới (vd: Luyện Khí)', type: 'string', required: true },
-        { name: 'thu_tu', description: 'Thứ tự tăng dần (1, 2, 3...)', type: 'integer', required: true, minValue: 1 },
-        { name: 'role', description: 'Role Discord đại diện cho đại cảnh giới', type: 'role' },
-        { name: 'so_tieu_canh', description: 'Số tiểu cảnh giới (mặc định 4)', type: 'integer', minValue: 1, maxValue: 20 },
-        { name: 'ten_tieu_canh', description: 'Tên tiểu cảnh giới phân cách bằng |', type: 'string' },
-        { name: 'he_so_tuvi', description: 'Hệ số tu vi cần (mặc định 1)', type: 'number', minValue: 0.1, maxValue: 100 },
-        { name: 'ti_le', description: 'Tỉ lệ đột phá cơ bản (0.05-0.95)', type: 'number', minValue: 0.05, maxValue: 0.95 },
-        { name: 'chi_phi', description: 'Chi phí linh thạch khi đột phá vào cảnh giới này', type: 'integer', minValue: 0 },
-        { name: 'thien_kiep', description: 'Bắt buộc vượt thiên kiếp?', type: 'boolean' },
-        { name: 'so_dao_loi', description: 'Số đạo lôi khi thiên kiếp (3-9)', type: 'integer', minValue: 3, maxValue: 9 },
-      ],
-    },
-    {
-      name: 'sua',
-      description: 'Chỉnh sửa thông tin một đại cảnh giới',
-      options: [
-        { name: 'ten', description: 'Tên đại cảnh giới hiện tại', type: 'string', required: true },
-        { name: 'ten_moi', description: 'Tên mới', type: 'string' },
-        { name: 'thu_tu', description: 'Thứ tự mới', type: 'integer', minValue: 1 },
-        { name: 'role', description: 'Role Discord đại diện', type: 'role' },
-        { name: 'so_tieu_canh', description: 'Số tiểu cảnh giới', type: 'integer', minValue: 1, maxValue: 20 },
-        { name: 'ten_tieu_canh', description: 'Tên tiểu cảnh giới phân cách bằng |', type: 'string' },
-        { name: 'he_so_tuvi', description: 'Hệ số tu vi cần', type: 'number', minValue: 0.1, maxValue: 100 },
-        { name: 'ti_le', description: 'Tỉ lệ đột phá cơ bản (0.05-0.95)', type: 'number', minValue: 0.05, maxValue: 0.95 },
-        { name: 'chi_phi', description: 'Chi phí linh thạch đột phá', type: 'integer', minValue: 0 },
-        { name: 'thien_kiep', description: 'Bắt buộc vượt thiên kiếp?', type: 'boolean' },
-        { name: 'so_dao_loi', description: 'Số đạo lôi (3-9)', type: 'integer', minValue: 3, maxValue: 9 },
-      ],
-    },
-    {
       name: 'xoa',
       description: 'Xóa một đại cảnh giới theo tên',
       options: [
-        { name: 'ten', description: 'Tên đại cảnh giới cần xóa', type: 'string', required: true },
+        {
+          name: 'ten',
+          description: 'Tên đại cảnh giới cần xóa',
+          type: 'string',
+          required: true,
+        },
       ],
     },
     {
@@ -83,7 +55,13 @@ export const canhGioiCommand = defineCommand({
       description: 'Gắn hoặc gỡ role cho một tiểu cảnh giới cụ thể',
       options: [
         { name: 'ten', description: 'Tên đại cảnh giới', type: 'string', required: true },
-        { name: 'tieu_canh', description: 'Số thứ tự tiểu cảnh giới (bắt đầu từ 1)', type: 'integer', required: true, minValue: 1 },
+        {
+          name: 'tieu_canh',
+          description: 'Số thứ tự tiểu cảnh giới (bắt đầu từ 1)',
+          type: 'integer',
+          required: true,
+          minValue: 1,
+        },
         { name: 'role', description: 'Role Discord (để trống để gỡ)', type: 'role' },
       ],
     },
@@ -123,7 +101,7 @@ export const canhGioiCommand = defineCommand({
       const { realms } = await getRealmsAndLadder();
       if (realms.length === 0) {
         await ctx.reply({
-          content: 'Chưa có đại cảnh giới nào được tạo. Dùng `/canhgioi them` để bắt đầu thiết lập!',
+          content: 'Chưa có đại cảnh giới nào được tạo. Dùng `/canhgioi panel` để bắt đầu thiết lập!',
           ephemeral: true,
         });
         return;
@@ -131,13 +109,16 @@ export const canhGioiCommand = defineCommand({
 
       const ranges = getRealmLevelRanges(realms);
       const lines = ranges.map(({ realm, minLevel, maxLevel }) => {
-        const names = parseSubStageNames(realm.subStageCount, realm.subStageNames);
+        const stages = (realm.stages ?? [])
+          .slice()
+          .sort((a, b) => a.stageIndex - b.stageIndex);
         const roleText = realm.roleId ? `<@&${realm.roleId}>` : 'Không có';
         const trib = realm.tribulationRequired ? ` • 🌩️ ${realm.tribulationBolts} đạo lôi` : '';
+        const maxText = maxLevel === null ? '∞' : String(maxLevel);
         return [
-          `**#${realm.order} ${realm.name}** — Cấp \`${minLevel}–${maxLevel}\` (${realm.subStageCount} bậc)`,
+          `**#${realm.order} ${realm.name}** — Cấp \`${minLevel}–${maxText}\` (${stages.length} bậc)`,
           `↳ Role: ${roleText} • Hệ số tu vi: \`×${realm.xpMultiplier}\` • Tỉ lệ đột phá: \`${Math.round(realm.baseBreakthroughRate * 100)}%\` • Chi phí: \`${formatNumber(realm.breakthroughCost)}\`${trib}`,
-          `↳ Tiểu cảnh: ${names.join(' → ')}`,
+          `↳ Tiểu cảnh: ${stages.map((s) => `${s.name}(L${s.startLevel})`).join(' → ')}`,
         ].join('\n');
       });
 
@@ -147,126 +128,6 @@ export const canhGioiCommand = defineCommand({
         .setDescription(lines.join('\n\n'));
 
       await ctx.reply({ embeds: [embed], ephemeral: true });
-      return;
-    }
-
-    if (sub === 'them') {
-      const name = (ctx.options.getString('ten', true) ?? '').trim();
-      const order = ctx.options.getInteger('thu_tu', true) ?? 1;
-      const role = ctx.options.getRole('role', false);
-      const subStageCount = ctx.options.getInteger('so_tieu_canh', false) ?? 4;
-      const rawStageNames = ctx.options.getString('ten_tieu_canh', false);
-      const xpMultiplier = ctx.options.getNumber('he_so_tuvi', false) ?? 1;
-      const baseBreakthroughRate = ctx.options.getNumber('ti_le', false) ?? 0.6;
-      const breakthroughCost = ctx.options.getInteger('chi_phi', false) ?? 0;
-      const tribulationRequired = ctx.options.getBoolean('thien_kiep', false) ?? false;
-      const tribulationBolts = ctx.options.getInteger('so_dao_loi', false) ?? 3;
-
-      const conflict = await prisma.realm.findFirst({
-        where: { OR: [{ name }, { order }] },
-      });
-      if (conflict) {
-        await ctx.reply({
-          content: `Đã tồn tại cảnh giới có tên \`${name}\` hoặc thứ tự \`${order}\`.`,
-          ephemeral: true,
-        });
-        return;
-      }
-
-      let subStageNames: string | null = null;
-      if (rawStageNames) {
-        const list = rawStageNames
-          .split('|')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (list.length !== subStageCount) {
-          await ctx.reply({
-            content: `Số tên tiểu cảnh giới (${list.length}) phải khớp \`so_tieu_canh\` (${subStageCount}).`,
-            ephemeral: true,
-          });
-          return;
-        }
-        subStageNames = JSON.stringify(list);
-      }
-
-      await prisma.realm.create({
-        data: {
-          name,
-          order,
-          roleId: role?.id ?? null,
-          subStageCount,
-          subStageNames,
-          xpMultiplier,
-          baseBreakthroughRate,
-          breakthroughCost,
-          tribulationRequired,
-          tribulationBolts,
-        },
-      });
-      invalidateLadderCache();
-      await ctx.reply({
-        content: `Đã thêm đại cảnh giới **${name}** (thứ tự #${order}, ${subStageCount} tiểu cảnh giới).`,
-        ephemeral: true,
-      });
-      return;
-    }
-
-    if (sub === 'sua') {
-      const name = (ctx.options.getString('ten', true) ?? '').trim();
-      const existing = await prisma.realm.findUnique({ where: { name } });
-      if (!existing) {
-        await ctx.reply({ content: `Không tìm thấy cảnh giới \`${name}\`.`, ephemeral: true });
-        return;
-      }
-
-      const newName = ctx.options.getString('ten_moi', false)?.trim();
-      const order = ctx.options.getInteger('thu_tu', false);
-      const role = ctx.options.getRole('role', false);
-      const subStageCount = ctx.options.getInteger('so_tieu_canh', false);
-      const rawStageNames = ctx.options.getString('ten_tieu_canh', false);
-      const xpMultiplier = ctx.options.getNumber('he_so_tuvi', false);
-      const baseBreakthroughRate = ctx.options.getNumber('ti_le', false);
-      const breakthroughCost = ctx.options.getInteger('chi_phi', false);
-      const tribulationRequired = ctx.options.getBoolean('thien_kiep', false);
-      const tribulationBolts = ctx.options.getInteger('so_dao_loi', false);
-
-      const finalCount = subStageCount ?? existing.subStageCount;
-      let subStageNames: string | null | undefined;
-      if (rawStageNames !== null) {
-        const list = rawStageNames
-          .split('|')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (list.length !== finalCount) {
-          await ctx.reply({
-            content: `Số tên tiểu cảnh giới (${list.length}) phải khớp số tiểu cảnh (${finalCount}).`,
-            ephemeral: true,
-          });
-          return;
-        }
-        subStageNames = JSON.stringify(list);
-      }
-
-      await prisma.realm.update({
-        where: { id: existing.id },
-        data: {
-          ...(newName ? { name: newName } : {}),
-          ...(order !== null ? { order } : {}),
-          ...(role ? { roleId: role.id } : {}),
-          ...(subStageCount !== null ? { subStageCount } : {}),
-          ...(subStageNames !== undefined ? { subStageNames } : {}),
-          ...(xpMultiplier !== null ? { xpMultiplier } : {}),
-          ...(baseBreakthroughRate !== null ? { baseBreakthroughRate } : {}),
-          ...(breakthroughCost !== null ? { breakthroughCost } : {}),
-          ...(tribulationRequired !== null ? { tribulationRequired } : {}),
-          ...(tribulationBolts !== null ? { tribulationBolts } : {}),
-        },
-      });
-      invalidateLadderCache();
-      await ctx.reply({
-        content: `Đã cập nhật đại cảnh giới **${newName ?? name}**.`,
-        ephemeral: true,
-      });
       return;
     }
 
@@ -288,38 +149,43 @@ export const canhGioiCommand = defineCommand({
       const stageOneBased = ctx.options.getInteger('tieu_canh', true) ?? 1;
       const role = ctx.options.getRole('role', false);
 
-      const realm = await prisma.realm.findUnique({ where: { name } });
+      const realm = await prisma.realm.findUnique({
+        where: { name },
+        include: { stages: { orderBy: { stageIndex: 'asc' } } },
+      });
       if (!realm) {
         await ctx.reply({ content: `Không tìm thấy cảnh giới \`${name}\`.`, ephemeral: true });
         return;
       }
-      if (stageOneBased < 1 || stageOneBased > realm.subStageCount) {
+      const stage = realm.stages.find((s) => s.stageIndex === stageOneBased - 1);
+      if (!stage) {
         await ctx.reply({
-          content: `Tiểu cảnh giới phải nằm trong khoảng **1–${realm.subStageCount}**.`,
+          content: `Tiểu cảnh giới phải nằm trong khoảng **1–${realm.stages.length}**.`,
           ephemeral: true,
         });
         return;
       }
 
-      const stageIndex = stageOneBased - 1;
       if (!role) {
-        await prisma.realmStageRole.deleteMany({ where: { realmId: realm.id, stageIndex } });
+        await prisma.realmStage.update({
+          where: { id: stage.id },
+          data: { roleId: null },
+        });
         invalidateLadderCache();
         await ctx.reply({
-          content: `Đã gỡ role tiểu cảnh giới ${stageOneBased} của **${realm.name}**.`,
+          content: `Đã gỡ role tiểu cảnh giới **${stage.name}** (cấp ${stage.startLevel}) của **${realm.name}**.`,
           ephemeral: true,
         });
         return;
       }
 
-      await prisma.realmStageRole.upsert({
-        where: { realmId_stageIndex: { realmId: realm.id, stageIndex } },
-        create: { realmId: realm.id, stageIndex, roleId: role.id },
-        update: { roleId: role.id },
+      await prisma.realmStage.update({
+        where: { id: stage.id },
+        data: { roleId: role.id },
       });
       invalidateLadderCache();
       await ctx.reply({
-        content: `Đã gắn <@&${role.id}> cho tiểu cảnh giới ${stageOneBased} của **${realm.name}**.`,
+        content: `Đã gắn <@&${role.id}> cho tiểu cảnh giới **${stage.name}** (cấp ${stage.startLevel}) của **${realm.name}**.`,
         ephemeral: true,
       });
     }
@@ -453,11 +319,11 @@ export const quanLyTuViCommand = defineCommand({
       const member = ctx.guild
         ? await ctx.guild.members.fetch(target.id).catch(() => null)
         : null;
-      const { ladder } = await getRealmsAndLadder();
 
       if (sub === 'setlevel') {
         const level = ctx.options.getInteger('level', true) ?? 0;
         const res = await adminSetLevel(target.id, level, member);
+        const { ladder } = await getRealmsAndLadder();
         await ctx.reply({
           content: `Đã đặt <@${target.id}> thành **${describeLevel(res.level, ladder)}** (Cấp ${res.level}, ${formatNumber(res.xp)} tu vi).`,
           ephemeral: true,
@@ -473,6 +339,7 @@ export const quanLyTuViCommand = defineCommand({
       if (sub === 'reset') nextXp = 0;
 
       const res = await adminSetXp(target.id, nextXp, member);
+      const { ladder } = await getRealmsAndLadder();
       await ctx.reply({
         content: `Đã cập nhật <@${target.id}>: **${describeLevel(res.level, ladder)}** (Cấp ${res.level}, ${formatNumber(res.xp)} tu vi).`,
         ephemeral: true,
@@ -565,7 +432,7 @@ export const quanLyTuViCommand = defineCommand({
         .addFields(
           {
             name: 'Đường cong tu vi',
-            value: `**${XP_CURVE_PRESET_LABELS[(cfg.xpCurvePreset as XpCurvePresetName) ?? 'lurkr'] ?? cfg.xpCurvePreset}** — \`${describeXpCurve(resolveXpCurve(cfg.xpCurvePreset))}\``,
+            value: `**${XP_CURVE_PRESET_LABELS[(cfg.xpCurvePreset as XpCurvePresetName) ?? 'mee6'] ?? cfg.xpCurvePreset}** — \`${describeXpCurve(resolveXpCurve(cfg.xpCurvePreset))}\``,
             inline: false,
           },
           {

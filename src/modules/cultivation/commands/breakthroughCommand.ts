@@ -572,7 +572,7 @@ export const dotPhaCommand = defineCommand({
       return;
     }
 
-    const nextStep = ladder[advance.newLevel];
+    const nextStep = ladder.find((s) => s.level > advance.newLevel);
     const targetRealm = nextStep ? realms.find((r) => r.id === nextStep.realmId) : undefined;
     if (!targetRealm) {
       await ctx.reply({ content: 'Không tìm thấy cảnh giới tiếp theo.', ephemeral: true });
