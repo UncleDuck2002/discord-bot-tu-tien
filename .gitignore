@@ -12,3 +12,8 @@ logs/
 .DS_Store
 Thumbs.db
 data/*.bak
+.cloudflare/
+.dev.vars*
+.env.*
+!.env.example
+worker/dist/

@@ -32,6 +32,10 @@ Bot phục vụ **một cộng đồng giải trí tổng hợp**. Thành viên 
 | Tiện ích | [role](src/modules/rolePanels), [poll](src/modules/polls), [nhắc nhở](src/modules/reminders), [trợ giúp](src/modules/utility) |
 | Tác vụ định kỳ | [scheduler](src/core/scheduler.ts), `registerScheduledTasks` trong [registerAll](src/registerAll.ts) |
 
+## Cloudflare D1
+
+Định hướng mới là chạy bot trên máy cá nhân, dùng D1 qua Worker có xác thực. Chọn backend bằng `DB_BACKEND`. Chế độ D1 không tạo bản sao SQLite. Xem [hướng dẫn](worker/README.md) trước khi thay đổi schema hoặc thêm thao tác dữ liệu.
+
 ## Mốc bàn giao
 
 Bản mã `736d84e` có 42 lệnh cấp cao nhất, trong đó 5 lệnh hỗ trợ DM. Lần kiểm tra bàn giao ghi nhận 92 bài kiểm thử đạt trong 14 tệp. Đây là mốc tham chiếu. Khi cần xác định trạng thái mới nhất, kiểm tra registry, migration và bộ test hiện hành.

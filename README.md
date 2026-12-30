@@ -50,6 +50,10 @@ Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**
 - **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `2026-12-31 20:00`), hỗ trợ lặp lại, gửi DM rồi thử kênh gốc nếu cần. Khi cả hai cách đều thất bại, bot thử lại sau 5 phút và giữ mốc lặp ban đầu.
 - **Thông tin**: `/ping`, `/help`, `/userinfo`, `/serverinfo`, `/avatar`, `/roleinfo`.
 
+## Cloudflare D1
+
+Xem [hướng dẫn D1](worker/README.md) để chạy bot trên máy cá nhân và lưu dữ liệu trực tiếp qua Worker. SQLite vẫn là mặc định cho tới khi cấu hình D1 xong.
+
 ## Yêu cầu
 - Node.js `>= 20` (hoặc Docker + Docker Compose khi triển khai VPS)
 - Một server Discord bạn có quyền mời bot

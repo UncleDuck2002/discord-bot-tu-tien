@@ -3,6 +3,11 @@ dist
 .git
 .env
 .env.local
+**/.env*
+**/.dev.vars*
+**/.cloudflare
+worker
+data/*.bak
 data/*.db
 data/*.db-journal
 data/*.db-shm

@@ -4,7 +4,8 @@ import dayjs from 'dayjs';
 import { logger } from '../logger.js';
 import { pruneOldBackups } from './backupRetention.js';
 import { getGuildConfig, updateGuildConfig } from './configService.js';
-import { prisma } from './prisma.js';
+import { prisma, usingD1 } from './prisma.js';
+import { UserError } from '../core/errors.js';
 
 export { pruneOldBackups };
 
@@ -23,6 +24,7 @@ export interface BackupResult {
  * Create a hot, consistent SQLite backup using `VACUUM INTO`.
  */
 export async function createDatabaseBackup(): Promise<BackupResult> {
+  if (usingD1) throw new UserError('D1 đang hoạt động. Dùng Cloudflare D1 Time Travel hoặc xuất dữ liệu qua Cloudflare CLI.');
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const cfg = await getGuildConfig();
   const stamp = dayjs().format('YYYYMMDD-HHmmss');
@@ -56,6 +58,7 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
 
 /** Scheduled check (hourly): create a backup when >= 24h have elapsed since the last one. */
 export async function runScheduledBackupIfDue(): Promise<void> {
+  if (usingD1) return;
   const cfg = await getGuildConfig();
   const now = Date.now();
   if (!cfg.lastBackupAt || now - cfg.lastBackupAt.getTime() >= BACKUP_INTERVAL_MS) {

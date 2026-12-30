@@ -34,6 +34,12 @@ const temp = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/db/prisma.js', async () => {
+  if (process.env.TEST_D1 === '1') {
+    const { simulateD1 } = await import('./d1Harness.js');
+    const fixture = await simulateD1();
+    temp.cleanup = fixture.cleanup;
+    return { prisma: fixture.prisma };
+  }
   const { mkdtempSync, readFileSync, readdirSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -69,7 +75,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.$disconnect();
-  temp.cleanup();
+  await temp.cleanup();
 });
 
 const chat = { id: 'message', applyModifiers: true };
@@ -189,46 +195,49 @@ it('finishes once when the channel fallback succeeds', async () => {
   });
 });
 
-it('preserves existing presets and restores a pre-upgrade backup in isolation', async () => {
-  const { DatabaseSync } = await import('node:sqlite');
-  const { mkdtempSync, readFileSync, readdirSync, rmSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dir = mkdtempSync(join(tmpdir(), 'bot-restore-'));
-  const db = new DatabaseSync(join(dir, 'original.db'));
-  try {
-    db.exec('PRAGMA journal_mode=WAL');
-    const upgrade = '20261231010000_reminder_retry_and_xp_default';
-    const sql = (name: string) =>
-      readFileSync(join('prisma/migrations', name, 'migration.sql'), 'utf8');
-    for (const name of readdirSync('prisma/migrations')
-      .filter((n) => /^\d/.test(n) && n < upgrade)
-      .sort())
-      db.exec(sql(name));
-    db.exec(`INSERT INTO GuildConfig(id,updatedAt,xpCurvePreset) VALUES (1,0,'lurkr'),(2,0,'amari'),(3,0,'mee6');
-      INSERT INTO Reminder(userId,content,remindAt) VALUES ('test','test',1);`);
-    const read = (conn: InstanceType<typeof DatabaseSync>) =>
-      conn.prepare('SELECT * FROM GuildConfig ORDER BY id').all();
-    const before = read(db);
-    const file = join(dir, 'backup.db');
-    db.prepare('VACUUM INTO ?').run(file);
-    db.exec(sql(upgrade));
-    expect(read(db)).toEqual(before);
-    expect(db.prepare('SELECT retryAt FROM Reminder').get()).toEqual({ retryAt: null });
-    const restored = new DatabaseSync(file, { readOnly: true });
+it.skipIf(process.env.TEST_D1 === '1')(
+  'preserves existing presets and restores a pre-upgrade backup in isolation',
+  async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { mkdtempSync, readFileSync, readdirSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'bot-restore-'));
+    const db = new DatabaseSync(join(dir, 'original.db'));
     try {
-      expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
-      expect(restored.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-      expect(read(restored)).toEqual(before);
-      expect(restored.prepare('SELECT count(*) AS n FROM Reminder').get()).toEqual({ n: 1 });
+      db.exec('PRAGMA journal_mode=WAL');
+      const upgrade = '20261231010000_reminder_retry_and_xp_default';
+      const sql = (name: string) =>
+        readFileSync(join('prisma/migrations', name, 'migration.sql'), 'utf8');
+      for (const name of readdirSync('prisma/migrations')
+        .filter((n) => /^\d/.test(n) && n < upgrade)
+        .sort())
+        db.exec(sql(name));
+      db.exec(`INSERT INTO GuildConfig(id,updatedAt,xpCurvePreset) VALUES (1,0,'lurkr'),(2,0,'amari'),(3,0,'mee6');
+      INSERT INTO Reminder(userId,content,remindAt) VALUES ('test','test',1);`);
+      const read = (conn: InstanceType<typeof DatabaseSync>) =>
+        conn.prepare('SELECT * FROM GuildConfig ORDER BY id').all();
+      const before = read(db);
+      const file = join(dir, 'backup.db');
+      db.prepare('VACUUM INTO ?').run(file);
+      db.exec(sql(upgrade));
+      expect(read(db)).toEqual(before);
+      expect(db.prepare('SELECT retryAt FROM Reminder').get()).toEqual({ retryAt: null });
+      const restored = new DatabaseSync(file, { readOnly: true });
+      try {
+        expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
+        expect(restored.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+        expect(read(restored)).toEqual(before);
+        expect(restored.prepare('SELECT count(*) AS n FROM Reminder').get()).toEqual({ n: 1 });
+      } finally {
+        restored.close();
+      }
     } finally {
-      restored.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
     }
-  } finally {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 it('keeps an overdue seclusion on failure and pays only once on retry', async () => {
   const userId = 'rest';

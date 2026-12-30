@@ -34,4 +34,4 @@ COPY data/*.json ./data/
 
 RUN mkdir -p /app/data/backups /app/logs
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
+CMD ["sh", "-c", "if [ \"$DB_BACKEND\" = d1 ]; then exec node dist/index.js; fi; npx prisma migrate deploy && exec node dist/index.js"]
