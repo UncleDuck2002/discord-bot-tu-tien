@@ -40,14 +40,58 @@ describe('help embed Discord length limits', () => {
       registerCommands();
     }
     const all = commandRegistry.all();
-    expect(all.length).toBeGreaterThanOrEqual(41);
+    expect(all.length).toBeGreaterThanOrEqual(42);
 
-    const { embed, visibleCategories } = buildHelpOverviewEmbed(all, '!', true, true);
-    assertEmbedWithinDiscordLimits(embed.toJSON());
+    for (const scope of ['public', 'admin'] as const) {
+      const { embed, visibleCategories } = buildHelpOverviewEmbed(all, '!', true, true, scope);
+      assertEmbedWithinDiscordLimits(embed.toJSON());
 
-    for (const cat of visibleCategories) {
-      const catEmbed = buildHelpCategoryEmbed(all, cat, '!', true, true);
-      assertEmbedWithinDiscordLimits(catEmbed.toJSON());
+      for (const cat of visibleCategories) {
+        const catEmbed = buildHelpCategoryEmbed(all, cat, '!', true, true);
+        assertEmbedWithinDiscordLimits(catEmbed.toJSON());
+      }
     }
+  });
+
+  it('hides every admin category from the public /help overview', () => {
+    if (commandRegistry.all().length === 0) {
+      registerCommands();
+    }
+    const all = commandRegistry.all();
+
+    // Admin viewing public scope still only sees public categories.
+    const adminViewingPublic = buildHelpOverviewEmbed(all, '!', true, true, 'public');
+    expect(adminViewingPublic.visibleCategories).toEqual([
+      'utility',
+      'reminders',
+      'polls',
+      'leveling',
+      'economy',
+      'shop',
+      'games',
+    ]);
+
+    // No admin-only or owner-only command may leak into the public overview text.
+    const publicText = JSON.stringify(adminViewingPublic.embed.toJSON().fields ?? []);
+    for (const cmd of all.filter((c) => c.adminOnly || c.ownerOnly)) {
+      expect(publicText).not.toContain(`/${cmd.name}`);
+    }
+  });
+
+  it('shows admin categories only to privileged users in /helpadmin', () => {
+    if (commandRegistry.all().length === 0) {
+      registerCommands();
+    }
+    const all = commandRegistry.all();
+
+    const ownerView = buildHelpOverviewEmbed(all, '!', true, true, 'admin');
+    expect(ownerView.visibleCategories).toContain('adminCultivation');
+    expect(ownerView.visibleCategories).toContain('adminEconomy');
+    expect(ownerView.visibleCategories).toContain('admin');
+
+    // A plain member (no admin, no owner) must see nothing in the admin scope.
+    const memberView = buildHelpOverviewEmbed(all, '!', false, false, 'admin');
+    expect(memberView.visibleCategories).toEqual([]);
+    expect(memberView.embed.toJSON().fields ?? []).toHaveLength(0);
   });
 });

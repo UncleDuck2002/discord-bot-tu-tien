@@ -61,6 +61,10 @@ export const vi = {
     helpTitle: 'Danh sách lệnh',
     helpDescription: (prefix: string) =>
       `Dùng bằng slash command (\`/\`) hoặc prefix (\`${prefix}\`).\nChọn nhóm lệnh hoặc xem chi tiết bên dưới.`,
+    helpAdminTitle: 'Danh sách lệnh Quản trị',
+    helpAdminDescription: (prefix: string) =>
+      `Các lệnh quản trị bot (chỉ \`OWNER_ID\` và role admin mới dùng được).\nDùng bằng slash command (\`/\`) hoặc prefix (\`${prefix}\`).`,
+    helpAdminHint: 'Bạn có quyền quản trị — dùng /helpadmin để xem các lệnh quản trị.',
     helpCommandDetail: (name: string) => `Chi tiết lệnh \`/${name}\``,
     helpCommandNotFound: (name: string) => `Không tìm thấy lệnh \`${name}\`.`,
     helpAdminBadge: '[Admin]',

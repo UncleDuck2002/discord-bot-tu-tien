@@ -7,7 +7,12 @@ import {
   StringSelectMenuBuilder,
   type Message,
 } from 'discord.js';
-import { defineCommand, type CommandCategory, type CommandDef } from '../../core/command.js';
+import {
+  defineCommand,
+  type CommandCategory,
+  type CommandContext,
+  type CommandDef,
+} from '../../core/command.js';
 import { isBotAdmin, isBotOwner } from '../../core/permissions.js';
 import { commandRegistry } from '../../core/registry.js';
 import { getGuildConfig } from '../../db/configService.js';
@@ -42,7 +47,7 @@ export const pingCommand = defineCommand({
   },
 });
 
-const CATEGORY_ORDER: readonly CommandCategory[] = [
+const PUBLIC_CATEGORY_ORDER: readonly CommandCategory[] = [
   'utility',
   'reminders',
   'polls',
@@ -50,12 +55,15 @@ const CATEGORY_ORDER: readonly CommandCategory[] = [
   'economy',
   'shop',
   'games',
+];
+
+const ADMIN_CATEGORY_ORDER: readonly CommandCategory[] = [
   'rolePanels',
   'config',
-  'admin',
   'adminCultivation',
   'adminEconomy',
   'adminGames',
+  'admin',
 ];
 
 /**
@@ -133,14 +141,22 @@ export function buildHelpOverviewEmbed(
   prefix: string,
   isOwner: boolean,
   isAdmin: boolean,
+  scope: 'public' | 'admin' = 'public',
 ): { embed: EmbedBuilder; visibleCategories: CommandCategory[] } {
+  const isAdminScope = scope === 'admin';
+  const categoryOrder = isAdminScope ? ADMIN_CATEGORY_ORDER : PUBLIC_CATEGORY_ORDER;
+
   const embed = new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setTitle(vi.utility.helpTitle)
-    .setDescription(vi.utility.helpDescription(prefix));
+    .setColor(isAdminScope ? 0xed4245 : 0x5865f2)
+    .setTitle(isAdminScope ? vi.utility.helpAdminTitle : vi.utility.helpTitle)
+    .setDescription(
+      isAdminScope
+        ? vi.utility.helpAdminDescription(prefix)
+        : vi.utility.helpDescription(prefix),
+    );
 
   const visibleCategories: CommandCategory[] = [];
-  for (const category of CATEGORY_ORDER) {
+  for (const category of categoryOrder) {
     const cmds = allCommands.filter(
       (c) => c.category === category && (!c.ownerOnly || isOwner) && (!c.adminOnly || isAdmin),
     );
@@ -151,6 +167,10 @@ export function buildHelpOverviewEmbed(
       vi.utility.categories[category],
       cmds.map((c) => formatCompactCommandUsage(c, prefix)),
     );
+  }
+
+  if (!isAdminScope && isAdmin) {
+    embed.setFooter({ text: vi.utility.helpAdminHint });
   }
 
   return { embed, visibleCategories };
@@ -166,9 +186,12 @@ export function buildHelpCategoryEmbed(
   const cmds = allCommands.filter(
     (c) => c.category === category && (!c.ownerOnly || isOwner) && (!c.adminOnly || isAdmin),
   );
+  const isAdminCategory = ADMIN_CATEGORY_ORDER.includes(category);
   const embed = new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setTitle(`${vi.utility.helpTitle} — ${vi.utility.categories[category]}`)
+    .setColor(isAdminCategory ? 0xed4245 : 0x5865f2)
+    .setTitle(
+      `${isAdminCategory ? vi.utility.helpAdminTitle : vi.utility.helpTitle} — ${vi.utility.categories[category]}`,
+    )
     .setDescription(`Dùng \`/help command:<tên>\` để xem tham số chi tiết của từng lệnh.`);
 
   const lines: string[] = [];
@@ -177,6 +200,82 @@ export function buildHelpCategoryEmbed(
   }
   addChunkedField(embed, 'Danh sách lệnh', lines);
   return embed;
+}
+
+/** Shared interactive renderer for both `/help` and `/helpadmin`. */
+async function renderHelpOverview(
+  ctx: CommandContext,
+  scope: 'public' | 'admin',
+  prefix: string,
+  isOwner: boolean,
+  isAdmin: boolean,
+): Promise<void> {
+  const all = commandRegistry.all();
+  const { embed: overviewEmbed, visibleCategories } = buildHelpOverviewEmbed(
+    all,
+    prefix,
+    isOwner,
+    isAdmin,
+    scope,
+  );
+
+  const menuId = scope === 'admin' ? 'helpadmincat:select' : 'helpcat:select';
+  const makeMenu = (disabled = false) =>
+    new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(menuId)
+        .setPlaceholder('Chọn nhóm lệnh để xem chi tiết...')
+        .setDisabled(disabled)
+        .addOptions(
+          { label: 'Tổng quan tất cả lệnh', value: 'overview' },
+          ...visibleCategories.map((cat) => ({
+            label: vi.utility.categories[cat],
+            value: cat,
+          })),
+        ),
+    );
+
+  const reply = await ctx.reply({
+    embeds: [overviewEmbed],
+    components: visibleCategories.length > 0 ? [makeMenu(false)] : [],
+    ephemeral: scope === 'admin',
+  });
+
+  if (
+    visibleCategories.length === 0 ||
+    !reply ||
+    typeof (reply as Message).createMessageComponentCollector !== 'function'
+  ) {
+    return;
+  }
+
+  const msg = reply as Message;
+  let lastEmbed = overviewEmbed;
+  const collector = msg.createMessageComponentCollector({
+    componentType: ComponentType.StringSelect,
+    time: 120_000,
+  });
+
+  collector.on('collect', async (i) => {
+    if (i.user.id !== ctx.user.id) {
+      await i.reply({
+        content: vi.common.onlyInvokerCanUseButtons,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    const chosen = i.values[0];
+    if (chosen === 'overview') {
+      lastEmbed = overviewEmbed;
+    } else if (visibleCategories.includes(chosen as CommandCategory)) {
+      lastEmbed = buildHelpCategoryEmbed(all, chosen as CommandCategory, prefix, isOwner, isAdmin);
+    }
+    await i.update({ embeds: [lastEmbed], components: [makeMenu(false)] });
+  });
+
+  collector.on('end', async () => {
+    await msg.edit({ embeds: [lastEmbed], components: [makeMenu(true)] }).catch(() => undefined);
+  });
 }
 
 export const helpCommand = defineCommand({
@@ -245,75 +344,22 @@ export const helpCommand = defineCommand({
       return;
     }
 
-    const all = commandRegistry.all();
-    const { embed: overviewEmbed, visibleCategories } = buildHelpOverviewEmbed(
-      all,
-      cfg.prefix,
-      isOwner,
-      isAdmin,
-    );
+    await renderHelpOverview(ctx, 'public', cfg.prefix, isOwner, isAdmin);
+  },
+});
 
-    const makeMenu = (disabled = false) =>
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId('helpcat:select')
-          .setPlaceholder('Chọn nhóm lệnh để xem chi tiết...')
-          .setDisabled(disabled)
-          .addOptions(
-            { label: 'Tổng quan tất cả lệnh', value: 'overview' },
-            ...visibleCategories.map((cat) => ({
-              label: vi.utility.categories[cat],
-              value: cat,
-            })),
-          ),
-      );
-
-    const reply = await ctx.reply({
-      embeds: [overviewEmbed],
-      components: visibleCategories.length > 0 ? [makeMenu(false)] : [],
-    });
-
-    if (
-      visibleCategories.length === 0 ||
-      !reply ||
-      typeof (reply as Message).createMessageComponentCollector !== 'function'
-    ) {
-      return;
-    }
-
-    const msg = reply as Message;
-    let lastEmbed = overviewEmbed;
-    const collector = msg.createMessageComponentCollector({
-      componentType: ComponentType.StringSelect,
-      time: 120_000,
-    });
-
-    collector.on('collect', async (i) => {
-      if (i.user.id !== ctx.user.id) {
-        await i.reply({
-          content: vi.common.onlyInvokerCanUseButtons,
-          flags: MessageFlags.Ephemeral,
-        });
-        return;
-      }
-      const chosen = i.values[0];
-      if (chosen === 'overview') {
-        lastEmbed = overviewEmbed;
-      } else if (visibleCategories.includes(chosen as CommandCategory)) {
-        lastEmbed = buildHelpCategoryEmbed(
-          all,
-          chosen as CommandCategory,
-          cfg.prefix,
-          isOwner,
-          isAdmin,
-        );
-      }
-      await i.update({ embeds: [lastEmbed], components: [makeMenu(false)] });
-    });
-
-    collector.on('end', async () => {
-      await msg.edit({ embeds: [lastEmbed], components: [makeMenu(true)] }).catch(() => undefined);
-    });
+export const helpAdminCommand = defineCommand({
+  name: 'helpadmin',
+  description: 'Hiển thị danh sách lệnh quản trị (chỉ dành cho admin bot)',
+  category: 'admin',
+  aliases: ['ha', 'adminhelp'],
+  adminOnly: true,
+  cooldownSec: 3,
+  async execute(ctx) {
+    const cfg = await getGuildConfig();
+    const isAdmin = await isBotAdmin(ctx.user.id, ctx.member);
+    const isOwner = isBotOwner(ctx.user.id);
+    await renderHelpOverview(ctx, 'admin', cfg.prefix, isOwner, isAdmin);
   },
 });
 
@@ -478,6 +524,7 @@ export const roleInfoCommand = defineCommand({
 export const utilityCommands = [
   pingCommand,
   helpCommand,
+  helpAdminCommand,
   userInfoCommand,
   serverInfoCommand,
   avatarCommand,
