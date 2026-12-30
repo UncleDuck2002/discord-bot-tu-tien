@@ -39,6 +39,10 @@ import {
   registerPollComponents,
 } from './modules/polls/pollCommand.js';
 import { processDueReminders, remindCommand } from './modules/reminders/remindCommand.js';
+import {
+  bangRoleCommand,
+  registerRolePanelComponents,
+} from './modules/rolePanels/rolePanelCommand.js';
 import { utilityCommands } from './modules/utility/utilityCommands.js';
 
 export function registerCommands(): void {
@@ -64,6 +68,7 @@ export function registerCommands(): void {
     quanLyVanDaoCommand,
     doanSoCommand,
     tyThiCommand,
+    bangRoleCommand,
     configCommand,
     adminCommand,
   ]);
@@ -72,6 +77,7 @@ export function registerCommands(): void {
 export function registerComponents(): void {
   registerPollComponents();
   registerBreakthroughComponents();
+  registerRolePanelComponents();
 }
 
 export function registerScheduledTasks(client: Client): void {
