@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.env
+.env.local
+data/*.db
+data/*.db-journal
+data/*.db-shm
+data/*.db-wal
+data/backups
+logs
+*.log
+tests
+README.md

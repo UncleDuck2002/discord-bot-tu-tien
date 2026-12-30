@@ -2,7 +2,9 @@ import type { Client } from 'discord.js';
 import { commandCooldowns } from './core/dispatcher.js';
 import { commandRegistry } from './core/registry.js';
 import { scheduler } from './core/scheduler.js';
+import { runScheduledBackupIfDue } from './db/backupService.js';
 import { adminCommand } from './modules/admin/adminCommand.js';
+import { backupCommand } from './modules/admin/backupCommand.js';
 import { configCommand } from './modules/config/configCommand.js';
 import {
   dotPhaCommand,
@@ -71,6 +73,7 @@ export function registerCommands(): void {
     bangRoleCommand,
     configCommand,
     adminCommand,
+    backupCommand,
   ]);
 }
 
@@ -105,6 +108,11 @@ export function registerScheduledTasks(client: Client): void {
     name: 'shop-effects',
     intervalMs: 30_000,
     run: () => processExpiredShopEffects(client),
+  });
+  scheduler.register({
+    name: 'db-backup',
+    intervalMs: 60 * 60_000,
+    run: () => runScheduledBackupIfDue(),
   });
   scheduler.register({
     name: 'cooldown-cleanup',

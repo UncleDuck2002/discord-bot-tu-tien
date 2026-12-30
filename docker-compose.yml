@@ -1,0 +1,13 @@
+services:
+  discord-bot:
+    build: .
+    container_name: cultivation-discord-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "file:../data/bot.db"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs

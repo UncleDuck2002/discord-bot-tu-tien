@@ -1,63 +1,119 @@
-# Bot Discord Đa Chức Năng (1 Server)
+# Bot Discord Đa Chức Năng — Chủ Đề Tu Tiên (1 Server)
 
-Bot Discord viết bằng **TypeScript + discord.js v14 + SQLite (Prisma)**, khóa chặt vào duy nhất một server cụ thể.
+Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**, khóa chặt vào duy nhất một server cụ thể và thiết kế theo chủ đề **Tu tiên** (mở rộng được thành RPG đầy đủ sau này).
 
-## Tính năng hiện tại (Giai đoạn 1)
-- **Khóa 1 server**: chỉ đăng ký slash commands cho `GUILD_ID`, tự động rời mọi server khác.
-- **DM chọn lọc**: bot gửi nhắc nhở qua DM; người dùng gọi được các lệnh đánh dấu `dmAllowed` (`remind`, `ping`, `help`, sau này thêm `rank`, `balance`) nếu là thành viên của server.
-- **Lệnh hợp nhất**: mỗi lệnh viết 1 lần, dùng được cả **slash command (`/`)** lẫn **prefix command (`!`, đổi qua `/config prefix`)**.
-- **Quyền admin chặt chẽ**: CHỈ `OWNER_ID` và các role được `OWNER_ID` thêm qua `/admin role-add` mới có quyền admin bot. Chủ server hay quyền `Administrator` / `Manage Guild` không tự động có quyền.
-- **Cấu hình runtime**: `/config view|prefix|logchannel|currency`.
-- **Tiện ích**: `/ping`, `/help`, `/userinfo`, `/serverinfo`, `/avatar`, `/roleinfo`.
-- **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `31/12/2026 20:00`), hỗ trợ lặp lại, lưu DB, gửi DM (fallback về kênh nếu DM bị chặn).
-- **Bình chọn (`/poll`)**: 2–10 lựa chọn bằng nút bấm, ẩn danh/công khai, thanh %, hẹn giờ tự đóng, lưu DB.
+## Tổng quan tính năng
 
-> Các giai đoạn tiếp theo sẽ bổ sung: Level/XP (chat + voice + rank card canvas), Kinh tế & Shop, Mini-game, Role panel, Docker & backup tự động.
+### Nền tảng & Quyền hạn
+- **Khóa 1 server**: chỉ đăng ký slash commands cho `GUILD_ID` và tự động rời mọi server khác.
+- **Lệnh hợp nhất**: mỗi lệnh viết một lần, dùng được cả **slash command (`/`)** lẫn **prefix command (`!`, đổi được qua `/config prefix`)**.
+- **Hỗ trợ DM chọn lọc**: bot gửi nhắc nhở và thông báo xuất quan qua DM; người dùng gọi được các lệnh `dmAllowed` (`ping`, `help`, `remind`, `tuvi`, `tui`) nếu là thành viên của server.
+- **Phân quyền chặt chẽ**: CHỈ `OWNER_ID` và các role do `OWNER_ID` thêm qua `/admin role-add` mới dùng được lệnh quản trị. Chủ server hay quyền `Administrator` / `Manage Guild` không tự động có quyền.
+- **Logging & Báo lỗi**: `pino` ghi console + `logs/bot.log`; lỗi nghiêm trọng gửi embed vào kênh log cấu hình qua `/config logchannel`.
+- **Sao lưu SQLite tự động**: dùng `VACUUM INTO` vào `data/backups/` mỗi 24 giờ (hoặc thủ công qua `/backup`), tự động giữ lại `backupRetention` bản mới nhất.
+
+### Tu luyện & Cảnh giới
+- **Hệ thống cảnh giới tùy biến**: không có dữ liệu cứng; admin tự tạo đại cảnh giới qua `/canhgioi` (tên, thứ tự, role Discord, số tiểu cảnh giới, tên tiểu cảnh giới, hệ số tu vi, tỉ lệ đột phá, chi phí linh thạch, bắt buộc thiên kiếp & số đạo lôi).
+- **Role cảnh giới**: tự động đồng bộ, chỉ giữ role đại cảnh giới và tiểu cảnh giới hiện tại.
+- **Nguồn tu vi cắm thêm (`XpSource`)**: chat (có cooldown), voice (quét mỗi phút, bỏ qua AFK/một mình/mute-deaf), bế quan (`/betquan`), hộ pháp (`/dotpha`).
+- **Loại trừ & Hệ số nhân**: tùy chỉnh cho **cả kênh (kể cả category cha) lẫn role**, chọn chế độ `highest` hoặc `stack`.
+- **Đột phá đại cảnh giới (`/dotpha`)**:
+  - Bình cảnh chặn ở tiểu cảnh giới cuối của mỗi đại cảnh giới.
+  - Đạo hữu **Hộ pháp** (có cửa sổ chờ, tối đa N người, cooldown hộ pháp, thưởng tu vi; cảnh giới ≥ người đột phá tăng hiệu quả hơn).
+  - **Biến cố ngẫu nhiên** (`data/breakthroughEvents.json`) + **Thiên kiếp** (bắt buộc hoặc ngẫu nhiên, hiển thị từng đạo lôi và thông báo lên kênh Thiên Đạo).
+  - Thất bại thường mất tu vi + dưỡng thương + cộng dồn tỉ lệ lần sau (`pity`); thất bại nặng có thể tụt 1 tiểu cảnh giới nhưng **không bao giờ tụt đại cảnh giới**.
+  - Tự động tiêu thụ **đan dược đột phá** từ Túi trữ vật nếu có.
+- **Thẻ tu vi (`/tuvi`)**: ảnh PNG render bằng `@napi-rs/canvas`, hỗ trợ tiếng Việt có dấu.
+- **Bảng xếp hạng (`/bangxephang`)**: phân trang theo Tu vi hoặc Linh thạch.
+
+### Kinh tế & Tàng Bảo Các
+- Tiền tệ mặc định: **💎 Linh thạch** (tùy chỉnh qua `/config currency`).
+- **Ví / Ngân hàng / Kho đồ**: `Túi linh thạch` (`/tui`, `/chuyen`), `Động phủ` (`/guidongphu`, `/rutdongphu` hỗ trợ `all`), `Túi trữ vật` (`/tuitruvat`, `/dung`).
+- **Kiếm linh thạch**: `/diemdanh` (daily streak), `/diemdanhtuan` (weekly streak), `/lamnhiemvu` (work).
+- **Cướp đoạt (`/cuopdoat`)**: tính chênh lệch cảnh giới, giảm mạnh tỉ lệ khi nạn nhân đang bế quan, bị chặn bởi **Hộ thân trận**.
+- **Tàng Bảo Các (`/tangbaocac`, `/mua`)**: 3 loại vật phẩm — `ROLE` (vĩnh viễn hoặc có hạn tự gỡ), `CONSUMABLE` (`XP_BOOST`, `WALLET_LOCK`, `BREAKTHROUGH_PILL`), `COLLECTIBLE`.
+- **An toàn giao dịch**: mọi biến động tiền chạy trong `prisma.$transaction` và ghi sổ `Transaction`.
+
+### Mini-game (có lợi thế nhà cái ~3–5%, chặn khi đang bế quan)
+- `/amduong` (Coinflip — RTP ~96%)
+- `/coquan` (Linh Thạch Cơ Quan / Slots — RTP ~96%)
+- `/taixiu` (Tài Xỉu, bão = nhà cái thắng — RTP ~97.2%)
+- `/baucua` (Bầu Cua, hỗ trợ đặt nhiều mặt — RTP ~96.3%)
+- `/blackjack` (Hit / Stand / Double, BJ 3:2, dealer đứng ở 17)
+- `/vandao` (Đố vui tiếng Việt từ `data/trivia.json` + admin `/quanlyvandao`)
+- `/doanso` (Đoán số 1–100 bằng Modal, 7 lượt)
+- `/tythi` (PvP Oẳn Tù Tì có escrow cược + uy áp cảnh giới khi hòa)
+
+### Bảng role & Tiện ích
+- **Bảng tự chọn role (`/bangrole`)**: Button hoặc Select Menu; chế độ `MULTI`, `SINGLE`, `ADD_ONLY`; yêu cầu role và/hoặc cảnh giới tối thiểu; tạo/sửa qua Modal.
+- **Bình chọn (`/poll`)**: 2–10 lựa chọn, ẩn danh/công khai, thanh %, hẹn giờ tự đóng.
+- **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `2026-12-31 20:00`), hỗ trợ lặp lại, gửi DM (fallback về kênh).
+- **Thông tin**: `/ping`, `/help`, `/userinfo`, `/serverinfo`, `/avatar`, `/roleinfo`.
 
 ## Yêu cầu
-- Node.js `>= 20`
-- Tài khoản Discord và một server bạn có quyền mời bot
+- Node.js `>= 20` (hoặc Docker + Docker Compose khi triển khai VPS)
+- Một server Discord bạn có quyền mời bot
 
 ## Thiết lập Discord Developer Portal
-1. Truy cập https://discord.com/developers/applications và tạo **New Application**.
-2. Vào mục **Bot**:
-   - Tạo bot và sao chép **Token** (`DISCORD_TOKEN`).
+1. Vào https://discord.com/developers/applications → **New Application**.
+2. Mục **Bot**:
+   - Sao chép **Token** (`DISCORD_TOKEN`).
    - Bật **Privileged Gateway Intents**:
-     - **Server Members Intent** (bắt buộc để kiểm tra thành viên/role và dùng lệnh DM).
-     - **Message Content Intent** (bắt buộc để dùng prefix command `!` và XP chat).
-3. Vào mục **OAuth2 → URL Generator**:
+     - **Server Members Intent** (bắt buộc cho đồng bộ role, kiểm tra admin role và lệnh DM).
+     - **Message Content Intent** (bắt buộc cho prefix command `!` và tu vi chat).
+3. Mục **OAuth2 → URL Generator**:
    - Scopes: `bot`, `applications.commands`.
-   - Bot Permissions khuyến nghị: `Send Messages`, `Embed Links`, `Attach Files`, `Read Message History`, `Manage Roles`, `Use External Emojis`, `View Channels`.
-   - Mở URL được tạo để mời bot vào đúng server của bạn.
-4. Bật **Developer Mode** trong Discord (Cài đặt → Nâng cao) để copy:
-   - `CLIENT_ID` (Application ID)
-   - `GUILD_ID` (ID của server)
-   - `OWNER_ID` (ID tài khoản Discord của bạn)
+   - Quyền bot khuyến nghị: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files`, `Read Message History`, `Manage Roles`, `Use External Emojis`.
+   - Mở URL để mời bot vào server.
+   - Đảm bảo **role cao nhất của bot** nằm **trên** các role cảnh giới, role shop và role bảng chọn.
+4. Bật **Developer Mode** trong Discord để sao chép `CLIENT_ID`, `GUILD_ID`, và `OWNER_ID`.
 
-## Cài đặt & chạy
+## Chạy cục bộ (Windows PowerShell)
 ```powershell
 # 1. Cài dependencies
 npm.cmd install
 
-# 2. Tạo file .env từ mẫu và điền thông tin
+# 2. Tạo file .env từ mẫu và điền thông tin thật
 Copy-Item .env.example .env
 
-# 3. Chạy migration tạo file SQLite (data/bot.db)
+# 3. Chạy migration tạo data/bot.db và generate Prisma Client
 npx.cmd prisma migrate dev
+npx.cmd prisma generate
 
-# 4. (Tùy chọn) Đăng ký slash commands ngay lập tức
+# 4. (Tùy chọn) Đăng ký slash commands thủ công
 npm.cmd run deploy
 
-# 5. Chạy chế độ dev
+# 5. Chạy chế độ dev (hoặc build + start)
 npm.cmd run dev
 ```
 
-> Lưu ý: Bot sẽ tự đăng ký lại slash commands lên `GUILD_ID` mỗi lần khởi động.
+## Triển khai trên VPS bằng Docker Compose
+```bash
+cp .env.example .env
+# Chỉnh sửa .env với token & ID thật
+docker compose up -d --build
+docker compose logs -f
+```
+> Dữ liệu SQLite, bản sao lưu và log được mount ra thư mục `./data` và `./logs` trên host để không mất dữ liệu khi rebuild container. `Dockerfile` đã cài sẵn `fonts-noto-core` để render thẻ tu vi tiếng Việt chuẩn trên Linux.
 
-## Kiểm tra & Build
+## Thiết lập lần đầu trong server (dành cho `OWNER_ID`)
+1. Cấp role quản trị bot (nếu có): `/admin role-add role:@QuanTri`
+2. Đặt kênh log lỗi & kênh Thiên Đạo: `/config logchannel`, `/config thiendao`
+3. Tạo các đại cảnh giới theo thứ tự từ thấp lên cao:
+   - Ví dụ: `/canhgioi them ten:"Luyện Khí" thu_tu:1 role:@LuyệnKhí so_tieu_canh:9`
+   - Ví dụ: `/canhgioi them ten:"Trúc Cơ" thu_tu:2 role:@TrúcCơ so_tieu_canh:4 chi_phi:500 ti_le:0.65`
+   - Kiểm tra khoảng level tự động: `/canhgioi danhsach`
+4. Cấu hình vật phẩm tại Tàng Bảo Các: `/quanlyshop them-role|them-danduoc|them-suutam`
+5. Tạo bảng tự chọn role (nếu cần): `/bangrole tao` → `them-role` → `dang`
+
+## Sao lưu & khôi phục SQLite
+- Tạo sao lưu thủ công: `/backup` (chỉ `OWNER_ID`).
+- Sao lưu tự động: mỗi 24 giờ, lưu tại `data/backups/bot-YYYYMMDD-HHmmss.db`.
+- Khôi phục: dừng bot → copy file backup mong muốn đè lên `data/bot.db` (xóa `bot.db-wal` và `bot.db-shm` nếu còn) → khởi động lại bot.
+
+## Kiểm tra chất lượng
 ```powershell
-npm.cmd run build   # Biên dịch TypeScript
+npm.cmd run build   # Biên dịch TypeScript (strict)
 npm.cmd run lint    # Kiểm tra ESLint
-npm.cmd test        # Chạy unit tests (Vitest)
-npm.cmd run start   # Chạy bản build (dist/index.js)
+npm.cmd test        # Chạy Vitest (gồm mô phỏng RTP 200k lượt/game)
 ```
