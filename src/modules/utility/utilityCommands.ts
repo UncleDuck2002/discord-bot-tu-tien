@@ -1,4 +1,12 @@
-import { EmbedBuilder, PermissionsBitField } from 'discord.js';
+import {
+  ActionRowBuilder,
+  ComponentType,
+  EmbedBuilder,
+  MessageFlags,
+  PermissionsBitField,
+  StringSelectMenuBuilder,
+  type Message,
+} from 'discord.js';
 import { defineCommand, type CommandCategory, type CommandDef } from '../../core/command.js';
 import { isBotAdmin, isBotOwner } from '../../core/permissions.js';
 import { commandRegistry } from '../../core/registry.js';
@@ -46,16 +54,125 @@ const CATEGORY_ORDER: readonly CommandCategory[] = [
   'admin',
 ];
 
-function formatCommandUsage(cmd: CommandDef, prefix: string): string {
+/**
+ * Split lines across one or more embed fields so each field stays within Discord's 1024-char limit.
+ */
+export function addChunkedField(
+  embed: EmbedBuilder,
+  fieldName: string,
+  lines: readonly string[],
+  maxLen: number = 950,
+): void {
+  if (lines.length === 0) {
+    embed.addFields({ name: fieldName, value: vi.common.none, inline: false });
+    return;
+  }
+
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const rawLine of lines) {
+    const line = rawLine.length > maxLen ? `${rawLine.slice(0, maxLen - 3)}...` : rawLine;
+    const candidate = current ? `${current}\n${line}` : line;
+    if (candidate.length > maxLen) {
+      chunks.push(current);
+      current = line;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) chunks.push(current);
+
+  chunks.forEach((value, idx) => {
+    embed.addFields({
+      name: idx === 0 ? fieldName : `${fieldName} (tiếp)`,
+      value,
+      inline: false,
+    });
+  });
+}
+
+function formatCompactCommandUsage(cmd: CommandDef, prefix: string): string {
   if (cmd.subcommands && cmd.subcommands.length > 0) {
-    const subs = cmd.subcommands.map((s) => `\`/${cmd.name} ${s.name}\``).join(', ');
-    return `${subs} — ${cmd.description}`;
+    return `\`/${cmd.name}\` *(${cmd.subcommands.length} lệnh con)* — ${cmd.description}`;
   }
   const opts = (cmd.options ?? [])
     .map((o) => (o.required ? `<${o.name}>` : `[${o.name}]`))
     .join(' ');
   const usage = opts ? `/${cmd.name} ${opts}` : `/${cmd.name}`;
   return `\`${usage}\` (hoặc \`${prefix}${cmd.name}\`) — ${cmd.description}`;
+}
+
+function formatDetailedCategoryLines(
+  cmd: CommandDef,
+  prefix: string,
+  isOwner: boolean,
+  isAdmin: boolean,
+): string[] {
+  if (cmd.subcommands && cmd.subcommands.length > 0) {
+    const visibleSubs = cmd.subcommands.filter(
+      (s) => (!s.ownerOnly || isOwner) && (!s.adminOnly || isAdmin),
+    );
+    const subLines = visibleSubs.map((s) => {
+      const opts = (s.options ?? [])
+        .map((o) => (o.required ? `<${o.name}>` : `[${o.name}]`))
+        .join(' ');
+      return `• \`/${cmd.name} ${s.name}${opts ? ` ${opts}` : ''}\` — ${s.description}`;
+    });
+    return [`**/${cmd.name}** — ${cmd.description}`, ...subLines];
+  }
+  return [formatCompactCommandUsage(cmd, prefix)];
+}
+
+export function buildHelpOverviewEmbed(
+  allCommands: readonly CommandDef[],
+  prefix: string,
+  isOwner: boolean,
+  isAdmin: boolean,
+): { embed: EmbedBuilder; visibleCategories: CommandCategory[] } {
+  const embed = new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle(vi.utility.helpTitle)
+    .setDescription(vi.utility.helpDescription(prefix));
+
+  const visibleCategories: CommandCategory[] = [];
+  for (const category of CATEGORY_ORDER) {
+    const cmds = allCommands.filter(
+      (c) => c.category === category && (!c.ownerOnly || isOwner) && (!c.adminOnly || isAdmin),
+    );
+    if (cmds.length === 0) continue;
+    visibleCategories.push(category);
+    addChunkedField(
+      embed,
+      vi.utility.categories[category],
+      cmds.map((c) => formatCompactCommandUsage(c, prefix)),
+    );
+  }
+
+  return { embed, visibleCategories };
+}
+
+export function buildHelpCategoryEmbed(
+  allCommands: readonly CommandDef[],
+  category: CommandCategory,
+  prefix: string,
+  isOwner: boolean,
+  isAdmin: boolean,
+): EmbedBuilder {
+  const cmds = allCommands.filter(
+    (c) => c.category === category && (!c.ownerOnly || isOwner) && (!c.adminOnly || isAdmin),
+  );
+  const embed = new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle(`${vi.utility.helpTitle} — ${vi.utility.categories[category]}`)
+    .setDescription(`Dùng \`/help command:<tên>\` để xem tham số chi tiết của từng lệnh.`);
+
+  const lines: string[] = [];
+  for (const cmd of cmds) {
+    lines.push(...formatDetailedCategoryLines(cmd, prefix, isOwner, isAdmin));
+  }
+  addChunkedField(embed, 'Danh sách lệnh', lines);
+  return embed;
 }
 
 export const helpCommand = defineCommand({
@@ -112,12 +229,12 @@ export const helpCommand = defineCommand({
               .join(' ');
             return `• \`/${cmd.name} ${s.name}${opts ? ` ${opts}` : ''}\` — ${s.description}`;
           });
-        embed.addFields({ name: 'Lệnh con', value: lines.join('\n') || vi.common.none });
+        addChunkedField(embed, 'Lệnh con', lines);
       } else if (cmd.options && cmd.options.length > 0) {
         const lines = cmd.options.map(
           (o) => `• \`${o.name}\` (${o.required ? 'bắt buộc' : 'tùy chọn'}) — ${o.description}`,
         );
-        embed.addFields({ name: 'Tham số', value: lines.join('\n') });
+        addChunkedField(embed, 'Tham số', lines);
       }
 
       await ctx.reply({ embeds: [embed] });
@@ -125,24 +242,74 @@ export const helpCommand = defineCommand({
     }
 
     const all = commandRegistry.all();
-    const embed = new EmbedBuilder()
-      .setColor(0x5865f2)
-      .setTitle(vi.utility.helpTitle)
-      .setDescription(vi.utility.helpDescription(cfg.prefix));
+    const { embed: overviewEmbed, visibleCategories } = buildHelpOverviewEmbed(
+      all,
+      cfg.prefix,
+      isOwner,
+      isAdmin,
+    );
 
-    for (const category of CATEGORY_ORDER) {
-      const cmds = all.filter(
-        (c) => c.category === category && (!c.ownerOnly || isOwner) && (!c.adminOnly || isAdmin),
+    const makeMenu = (disabled = false) =>
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId('helpcat:select')
+          .setPlaceholder('Chọn nhóm lệnh để xem chi tiết...')
+          .setDisabled(disabled)
+          .addOptions(
+            { label: 'Tổng quan tất cả lệnh', value: 'overview' },
+            ...visibleCategories.map((cat) => ({
+              label: vi.utility.categories[cat],
+              value: cat,
+            })),
+          ),
       );
-      if (cmds.length === 0) continue;
-      embed.addFields({
-        name: vi.utility.categories[category],
-        value: cmds.map((c) => formatCommandUsage(c, cfg.prefix)).join('\n'),
-        inline: false,
-      });
+
+    const reply = await ctx.reply({
+      embeds: [overviewEmbed],
+      components: visibleCategories.length > 0 ? [makeMenu(false)] : [],
+    });
+
+    if (
+      visibleCategories.length === 0 ||
+      !reply ||
+      typeof (reply as Message).createMessageComponentCollector !== 'function'
+    ) {
+      return;
     }
 
-    await ctx.reply({ embeds: [embed] });
+    const msg = reply as Message;
+    let lastEmbed = overviewEmbed;
+    const collector = msg.createMessageComponentCollector({
+      componentType: ComponentType.StringSelect,
+      time: 120_000,
+    });
+
+    collector.on('collect', async (i) => {
+      if (i.user.id !== ctx.user.id) {
+        await i.reply({
+          content: vi.common.onlyInvokerCanUseButtons,
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      const chosen = i.values[0];
+      if (chosen === 'overview') {
+        lastEmbed = overviewEmbed;
+      } else if (visibleCategories.includes(chosen as CommandCategory)) {
+        lastEmbed = buildHelpCategoryEmbed(
+          all,
+          chosen as CommandCategory,
+          cfg.prefix,
+          isOwner,
+          isAdmin,
+        );
+      }
+      await i.update({ embeds: [lastEmbed], components: [makeMenu(false)] });
+    });
+
+    collector.on('end', async () => {
+      await msg.edit({ embeds: [lastEmbed], components: [makeMenu(true)] }).catch(() => undefined);
+    });
   },
 });
 

@@ -13,7 +13,7 @@ import type {
   TextBasedChannel,
   User,
 } from 'discord.js';
-import { SlashCommandBuilder } from 'discord.js';
+import { InteractionContextType, SlashCommandBuilder } from 'discord.js';
 
 export type CommandCategory =
   | 'utility'
@@ -225,8 +225,13 @@ function applyOptionToBuilder(
  */
 export function buildSlashCommandJSON(
   cmd: CommandDef,
+  options?: { dmOnly?: boolean },
 ): ReturnType<SlashCommandBuilder['toJSON']> {
   const builder = new SlashCommandBuilder().setName(cmd.name).setDescription(cmd.description);
+
+  if (options?.dmOnly) {
+    builder.setContexts(InteractionContextType.BotDM);
+  }
 
   if (cmd.subcommands && cmd.subcommands.length > 0) {
     for (const sub of cmd.subcommands) {
