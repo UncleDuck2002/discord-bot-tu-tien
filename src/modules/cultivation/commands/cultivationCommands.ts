@@ -246,6 +246,10 @@ export const betQuanCommand = defineCommand({
     }
 
     if (sub === 'batdau') {
+      if (cultivator.secludedUntil && !isSecluded(cultivator, now)) {
+        await ctx.reply({ content: 'Đang xử lý phần thưởng bế quan trước. Hãy thử lại sau ít giây.', ephemeral: true });
+        return;
+      }
       if (isSecluded(cultivator, now)) {
         await ctx.reply({
           content: `Đạo hữu đang bế quan rồi! Kết thúc: ${formatTimestamp(cultivator.secludedUntil!, 'R')}.`,
@@ -264,7 +268,7 @@ export const betQuanCommand = defineCommand({
 
       const endAt = new Date(now.getTime() + hours * 3600 * 1000);
       await prisma.cultivator.update({
-        where: { userId: ctx.user.id },
+        where: { userId: ctx.user.id, secludedUntil: null },
         data: {
           seclusionStartedAt: now,
           secludedUntil: endAt,
@@ -300,21 +304,13 @@ export const betQuanCommand = defineCommand({
       const elapsedHours = Math.max(0, (now.getTime() - started.getTime()) / 3_600_000);
       const reward = Math.round(elapsedHours * cfg.seclusionXpPerHour * cfg.seclusionEarlyExitRatio);
 
-      await prisma.cultivator.update({
-        where: { userId: ctx.user.id },
-        data: {
-          secludedUntil: null,
-          seclusionStartedAt: null,
-          seclusionHours: null,
-        },
+      const res = await grantXp(ctx.user.id, reward, seclusionXpSource, {
+        guild: ctx.guild,
+        member: ctx.member,
+        allowSecluded: true,
+        finishSeclusionAt: cultivator.secludedUntil!,
       });
-
-      if (reward > 0) {
-        const res = await grantXp(ctx.user.id, reward, seclusionXpSource, {
-          guild: ctx.guild,
-          member: ctx.member,
-          allowSecluded: true,
-        });
+      if (reward > 0 && res.granted) {
         await ctx.reply({
           content: `Đạo hữu đã cưỡng ép xuất quan sớm và giữ lại được **+${formatNumber(res.amountGranted)}** tu vi.`,
         });

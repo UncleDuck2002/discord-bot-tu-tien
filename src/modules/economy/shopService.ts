@@ -1,10 +1,11 @@
-import type { ShopItem } from '@prisma/client';
+import type { ShopItem, Prisma, PendingRolePurchase } from '@prisma/client';
 import { PermissionsBitField, type Client, type GuildMember } from 'discord.js';
 import { UserError } from '../../core/errors.js';
 import { getGuildConfig } from '../../db/configService.js';
 import { prisma } from '../../db/prisma.js';
 import { loadEnv } from '../../env.js';
 import { logger } from '../../logger.js';
+import { creditWallet, debitInTransaction } from './economyService.js';
 import { formatMoney } from '../../utils/format.js';
 
 export type ShopItemType = 'ROLE' | 'CONSUMABLE' | 'COLLECTIBLE';
@@ -59,56 +60,56 @@ export async function buyShopItem(
     if (role.position >= me.roles.highest.position) {
       throw new UserError('Role của bot phải nằm cao hơn role vật phẩm thì mới có thể trao được.');
     }
-    if (!item.durationMinutes && member.roles.cache.has(item.roleId)) {
-      throw new UserError('Đạo hữu đã sở hữu danh hiệu vĩnh viễn này rồi!');
-    }
 
-    const now = new Date();
-    let expiresAt: Date | null = null;
-
-    await prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.upsert({
-        where: { userId },
-        create: { userId },
-        update: {},
-      });
-      if (wallet.wallet < totalCost) {
-        throw new UserError(
-          `Không đủ linh thạch! Cần ${formatMoney(totalCost, cfg.currencyEmoji, cfg.currencyName)}, hiện có ${formatMoney(wallet.wallet, cfg.currencyEmoji, cfg.currencyName)}.`,
-        );
-      }
-
-      await tx.wallet.update({
-        where: { userId },
-        data: { wallet: { decrement: totalCost } },
-      });
-      await tx.transaction.create({
-        data: { userId, amount: -totalCost, type: 'SHOP', reason: `Mua role: ${item.name}` },
-      });
-
-      if (item.durationMinutes && item.durationMinutes > 0) {
-        const existingTimed = await tx.timedRole.findUnique({
-          where: { userId_roleId: { userId, roleId: item.roleId! } },
+    const roleId = item.roleId;
+    const key = { userId, roleId };
+    const lock = userId + ':' + roleId;
+    if (roleLocks.has(lock)) throw new UserError('Đang xử lý danh hiệu này, hãy thử lại sau.');
+    roleLocks.add(lock);
+    try {
+      const currentMember = await member.guild.members.fetch({ user: userId, force: true });
+      const owned = currentMember.roles.cache.has(roleId);
+      const order = await prisma.$transaction(async (tx) => {
+        const where = { userId_roleId: key };
+        if (await tx.pendingRolePurchase.findUnique({ where }))
+          throw new UserError('Đơn trước đang được đối soát.');
+        const timed = await tx.timedRole.findUnique({ where });
+        if (owned && (!timed || !item.durationMinutes))
+          throw new UserError('Đạo hữu đã có danh hiệu này.');
+        const expiresAt =
+          item.durationMinutes && item.durationMinutes > 0
+            ? new Date(
+                Math.max(Date.now(), timed?.expiresAt.getTime() ?? 0) +
+                  item.durationMinutes * 60000,
+              )
+            : null;
+        await debitInTransaction(tx, userId, totalCost, 'SHOP', 'Mua role: ' + item.name);
+        if (owned) {
+          await saveRoleExpiry(tx, key, expiresAt);
+          return { expiresAt, pending: null };
+        }
+        const pending = await tx.pendingRolePurchase.create({
+          data: { ...key, amount: totalCost, expiresAt },
         });
-        const baseMs =
-          existingTimed && existingTimed.expiresAt.getTime() > now.getTime()
-            ? existingTimed.expiresAt.getTime()
-            : now.getTime();
-        expiresAt = new Date(baseMs + item.durationMinutes * 60_000);
-
-        await tx.timedRole.upsert({
-          where: { userId_roleId: { userId, roleId: item.roleId! } },
-          create: { userId, roleId: item.roleId!, expiresAt },
-          update: { expiresAt },
-        });
+        return { expiresAt, pending };
+      });
+      if (order.pending) {
+        try {
+          await currentMember.roles.add(roleId, 'Purchased shop item: ' + item.name);
+        } catch (err) {
+          logger.warn({ err, orderId: order.pending.id }, 'Role grant failed, checking Discord');
+          const confirmed = await checkRoleDelivery(member.guild, order.pending);
+          if (confirmed === null)
+            throw new UserError('Đơn đang được kiểm tra lại. Vui lòng không mua lại.');
+          if (!confirmed) throw new UserError('Không thể cấp danh hiệu. Đã hoàn linh thạch.');
+          return { item, quantity: 1, totalCost, expiresAt: order.expiresAt };
+        }
+        await finishRolePurchase(order.pending, true);
       }
-    });
-
-    if (!member.roles.cache.has(item.roleId)) {
-      await member.roles.add(item.roleId, `Purchased shop item: ${item.name}`);
+      return { item, quantity: 1, totalCost, expiresAt: order.expiresAt };
+    } finally {
+      roleLocks.delete(lock);
     }
-
-    return { item, quantity: 1, totalCost, expiresAt };
   }
 
   // CONSUMABLE or COLLECTIBLE -> add to inventory atomically.
@@ -180,7 +181,8 @@ export async function useInventoryItem(
     throw new UserError('Vật phẩm này chưa được cấu hình hiệu ứng hợp lệ.');
   }
 
-  const durationMinutes = item.durationMinutes && item.durationMinutes > 0 ? item.durationMinutes : 60;
+  const durationMinutes =
+    item.durationMinutes && item.durationMinutes > 0 ? item.durationMinutes : 60;
   const effectValue = item.effectValue && item.effectValue > 0 ? item.effectValue : 1;
   const now = new Date();
 
@@ -264,22 +266,68 @@ export async function findBestBreakthroughPill(
 }
 
 /** Atomically consume 1 breakthrough pill from inventory. Returns false if unavailable. */
-export async function consumeBreakthroughPill(userId: string, itemId: number): Promise<boolean> {
-  return await prisma.$transaction(async (tx) => {
-    const inv = await tx.inventoryItem.findUnique({
-      where: { userId_itemId: { userId, itemId } },
-    });
-    if (!inv || inv.quantity <= 0) return false;
-    if (inv.quantity === 1) {
-      await tx.inventoryItem.delete({ where: { id: inv.id } });
-    } else {
-      await tx.inventoryItem.update({
-        where: { id: inv.id },
-        data: { quantity: { decrement: 1 } },
-      });
-    }
-    return true;
+export async function consumeBreakthroughPill(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  itemId: number,
+): Promise<boolean> {
+  const inv = await tx.inventoryItem.findUnique({
+    where: { userId_itemId: { userId, itemId } },
   });
+  if (!inv || inv.quantity <= 0) return false;
+  if (inv.quantity === 1) {
+    await tx.inventoryItem.delete({ where: { id: inv.id } });
+  } else {
+    await tx.inventoryItem.update({
+      where: { id: inv.id },
+      data: { quantity: { decrement: 1 } },
+    });
+  }
+  return true;
+}
+
+// Serialize Discord changes per member/role in the single bot process.
+const roleLocks = new Set<string>();
+
+async function saveRoleExpiry(
+  tx: Prisma.TransactionClient,
+  key: { userId: string; roleId: string },
+  expiresAt: Date | null,
+) {
+  if (!expiresAt) {
+    await tx.timedRole.deleteMany({ where: key });
+    return;
+  }
+  await tx.timedRole.upsert({
+    where: { userId_roleId: key },
+    create: { ...key, expiresAt },
+    update: { expiresAt },
+  });
+}
+
+async function finishRolePurchase(order: PendingRolePurchase, delivered: boolean) {
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.pendingRolePurchase.deleteMany({ where: { id: order.id } });
+    if (!claimed.count) return;
+    const { userId, roleId, amount, expiresAt } = order;
+    if (delivered) await saveRoleExpiry(tx, { userId, roleId }, expiresAt);
+    else if (amount > 0)
+      await creditWallet(userId, amount, 'SHOP', 'Hoàn tiền do chưa cấp được danh hiệu', tx);
+  });
+}
+
+async function checkRoleDelivery(guild: GuildMember['guild'], order: PendingRolePurchase) {
+  let delivered: boolean;
+  try {
+    const member = await guild.members.fetch({ user: order.userId, force: true });
+    delivered = member.roles.cache.has(order.roleId);
+  } catch (err) {
+    // Unknown Member means the buyer left. Other failures are inconclusive.
+    if ((err as { code?: number })?.code !== 10007) return null;
+    delivered = false;
+  }
+  await finishRolePurchase(order, delivered);
+  return delivered;
 }
 
 /** Clean up expired ActiveEffect entries and remove expired TimedRole roles from Discord. */
@@ -290,25 +338,42 @@ export async function processExpiredShopEffects(client: Client): Promise<void> {
     where: { expiresAt: { lte: now } },
   });
 
-  const expiredRoles = await prisma.timedRole.findMany({
-    where: { expiresAt: { lte: now } },
-    take: 50,
-  });
-  if (expiredRoles.length === 0) return;
-
   const guild = client.guilds.cache.get(loadEnv().GUILD_ID);
-  for (const row of expiredRoles) {
+  if (!guild) return;
+  const pending = await prisma.pendingRolePurchase.findMany();
+  for (const order of pending) {
+    const lock = order.userId + ':' + order.roleId;
+    if (roleLocks.has(lock)) continue;
+    roleLocks.add(lock);
     try {
-      if (guild) {
-        const member = await guild.members.fetch(row.userId).catch(() => null);
-        if (member && member.roles.cache.has(row.roleId)) {
-          await member.roles.remove(row.roleId, 'Temporary shop role expired');
-        }
-      }
+      await checkRoleDelivery(guild, order);
     } catch (err) {
-      logger.warn({ err, userId: row.userId, roleId: row.roleId }, 'Failed to remove expired timed role');
+      logger.warn({ err, orderId: order.id }, 'Role reconciliation failed');
     } finally {
-      await prisma.timedRole.delete({ where: { id: row.id } }).catch(() => undefined);
+      roleLocks.delete(lock);
+    }
+  }
+  const expiredRoles = await prisma.timedRole.findMany({ where: { expiresAt: { lte: now } } });
+  for (const row of expiredRoles) {
+    const lock = row.userId + ':' + row.roleId;
+    if (roleLocks.has(lock)) continue;
+    roleLocks.add(lock);
+    try {
+      const key = { userId: row.userId, roleId: row.roleId };
+      if (await prisma.pendingRolePurchase.findUnique({ where: { userId_roleId: key } })) continue;
+      const where = { id: row.id, expiresAt: row.expiresAt };
+      if (!(await prisma.timedRole.findFirst({ where }))) continue;
+      const member = await guild.members.fetch({ user: row.userId, force: true }).catch((err) => {
+        if (err?.code === 10007) return null;
+        throw err;
+      });
+      if (member?.roles.cache.has(row.roleId))
+        await member.roles.remove(row.roleId, 'Temporary shop role expired');
+      await prisma.timedRole.deleteMany({ where });
+    } catch (err) {
+      logger.warn({ err, roleId: row.roleId }, 'Will retry expired role removal');
+    } finally {
+      roleLocks.delete(lock);
     }
   }
 }

@@ -35,8 +35,8 @@ export const vanDaoCommand = defineCommand({
       return;
     }
 
-    lockGameSession(ctx.user.id);
     const cfg = await getGuildConfig();
+    lockGameSession(ctx.user.id);
     const options = [question.optionA, question.optionB, question.optionC, question.optionD];
 
     const buildEmbed = (statusText?: string, color: number = 0x5865f2) =>
@@ -79,7 +79,7 @@ export const vanDaoCommand = defineCommand({
     const reply = await ctx.reply({
       embeds: [buildEmbed()],
       components: [buildRow(false)],
-    });
+    }).catch(err=>{unlockGameSession(ctx.user.id);throw err;});
 
     if (!reply || !('createMessageComponentCollector' in reply)) {
       unlockGameSession(ctx.user.id);
@@ -102,6 +102,7 @@ export const vanDaoCommand = defineCommand({
         });
         return;
       }
+      if (answered || collector.ended) return;
       answered = true;
       const chosen = Number.parseInt(i.customId.split(':')[1] ?? '-1', 10);
       collector.stop('answered');

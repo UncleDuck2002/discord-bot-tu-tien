@@ -27,9 +27,8 @@ export const doanSoCommand = defineCommand({
   cooldownSec: 15,
   async execute(ctx) {
     await ensureCanPlayGame(ctx.user.id);
-    lockGameSession(ctx.user.id);
-
     const cfg = await getGuildConfig();
+    lockGameSession(ctx.user.id);
     const secret = randomInt(1, 100);
     let attemptsLeft = MAX_ATTEMPTS;
     const history: string[] = [];
@@ -67,7 +66,7 @@ export const doanSoCommand = defineCommand({
     const reply = await ctx.reply({
       embeds: [buildEmbed()],
       components: [buildRow(false)],
-    });
+    }).catch(err=>{unlockGameSession(ctx.user.id);throw err;});
 
     if (!reply || !('createMessageComponentCollector' in reply)) {
       unlockGameSession(ctx.user.id);

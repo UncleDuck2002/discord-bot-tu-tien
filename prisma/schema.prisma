@@ -260,6 +260,17 @@ model ActiveEffect {
   @@index([expiresAt])
 }
 
+model PendingRolePurchase {
+  id              Int      @id @default(autoincrement())
+  userId          String
+  roleId          String
+  amount          Int
+  expiresAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  @@unique([userId, roleId])
+}
+
 model TimedRole {
   id        Int      @id @default(autoincrement())
   userId    String
@@ -274,6 +285,14 @@ model TimedRole {
 // ============================================================
 // Mini-games
 // ============================================================
+
+model GameStake {
+  userId String @id
+  sessionId String
+  amount Int
+
+  @@index([sessionId])
+}
 
 model TriviaQuestion {
   id           Int      @id @default(autoincrement())

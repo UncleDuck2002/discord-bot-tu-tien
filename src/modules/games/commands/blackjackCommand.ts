@@ -9,7 +9,7 @@ import {
 } from 'discord.js';
 import { defineCommand } from '../../../core/command.js';
 import { formatMoney } from '../../../utils/format.js';
-import { creditWallet, debitWallet } from '../../economy/economyService.js';
+import { doubleStake, placeStakes, settleStakes } from '../stakes.js';
 import {
   ensureCanPlayGame,
   lockGameSession,
@@ -66,8 +66,9 @@ export const blackjackCommand = defineCommand({
     let currentBet = initialBet;
     let settled = false;
 
+    let sessionId: string;
     try {
-      await debitWallet(ctx.user.id, currentBet, 'GAME', 'Cược Blackjack');
+      sessionId = await placeStakes([ctx.user.id], currentBet, 'Cược Blackjack');
     } catch (err) {
       unlockGameSession(ctx.user.id);
       throw err;
@@ -143,13 +144,24 @@ export const blackjackCommand = defineCommand({
         drawDealerHand(dealerCards, deck);
       }
       const { outcome, payout } = resolveBlackjackOutcome(playerCards, dealerCards, currentBet);
-      if (payout > 0) {
-        await creditWallet(ctx.user.id, payout, 'GAME', `Blackjack (${outcome})`);
+      try {
+        await settleStakes(sessionId, {
+          userId: ctx.user.id,
+          amount: payout,
+          reason: `Blackjack (${outcome})`,
+        });
+      } catch (err) {
+        await settleStakes(sessionId);
+        throw err;
+      } finally {
+        unlockGameSession(ctx.user.id);
       }
-      unlockGameSession(ctx.user.id);
       if (target) {
         await target
-          .edit({ embeds: [buildEmbed(false, outcome, payout)], components: [buildRow(false, true)] })
+          .edit({
+            embeds: [buildEmbed(false, outcome, payout)],
+            components: [buildRow(false, true)],
+          })
           .catch(() => undefined);
       } else {
         await ctx.reply({
@@ -165,10 +177,19 @@ export const blackjackCommand = defineCommand({
       return;
     }
 
-    const reply = await ctx.reply({
-      embeds: [buildEmbed(true)],
-      components: [buildRow(true)],
-    });
+    const reply = await ctx
+      .reply({
+        embeds: [buildEmbed(true)],
+        components: [buildRow(true)],
+      })
+      .catch(async (err) => {
+        try {
+          await settleStakes(sessionId);
+        } finally {
+          unlockGameSession(ctx.user.id);
+        }
+        throw err;
+      });
 
     if (!reply || !('createMessageComponentCollector' in reply)) {
       await finalize();
@@ -181,6 +202,7 @@ export const blackjackCommand = defineCommand({
       time: 60_000,
     });
 
+    let busy = false;
     collector.on('collect', async (i) => {
       if (i.user.id !== ctx.user.id) {
         await i.reply({
@@ -190,56 +212,65 @@ export const blackjackCommand = defineCommand({
         return;
       }
 
-      if (i.customId === 'bj:hit') {
-        playerCards.push(deck.pop()!);
-        if (handValue(playerCards).total >= 21) {
-          await i.deferUpdate();
+      if (busy || settled || collector.ended) {
+        await i.deferUpdate();
+        return;
+      }
+      busy = true;
+      try {
+        if (i.customId === 'bj:hit') {
+          playerCards.push(deck.pop()!);
+          if (handValue(playerCards).total >= 21) {
+            await i.deferUpdate().catch(() => undefined);
+            collector.stop('done');
+            await finalize(msg);
+            return;
+          }
+          await i.update({
+            embeds: [buildEmbed(true)],
+            components: [buildRow(false)],
+          });
+          return;
+        }
+
+        if (i.customId === 'bj:stand') {
+          await i.deferUpdate().catch(() => undefined);
           collector.stop('done');
           await finalize(msg);
           return;
         }
-        await i.update({
-          embeds: [buildEmbed(true)],
-          components: [buildRow(false)],
-        });
-        return;
-      }
 
-      if (i.customId === 'bj:stand') {
-        await i.deferUpdate();
-        collector.stop('done');
-        await finalize(msg);
-        return;
-      }
-
-      if (i.customId === 'bj:double') {
-        if (playerCards.length !== 2) {
-          await i.reply({ content: 'Chỉ được nhân đôi ở 2 lá đầu!', flags: MessageFlags.Ephemeral });
-          return;
+        if (i.customId === 'bj:double') {
+          if (playerCards.length !== 2) {
+            await i.reply({
+              content: 'Chỉ được nhân đôi ở 2 lá đầu!',
+              flags: MessageFlags.Ephemeral,
+            });
+            return;
+          }
+          try {
+            await doubleStake(sessionId, ctx.user.id, initialBet);
+            currentBet += initialBet;
+          } catch (err) {
+            await i.reply({
+              content: err instanceof Error ? err.message : 'Không đủ linh thạch để nhân đôi!',
+              flags: MessageFlags.Ephemeral,
+            });
+            return;
+          }
+          playerCards.push(deck.pop()!);
+          await i.deferUpdate().catch(() => undefined);
+          collector.stop('done');
+          await finalize(msg);
         }
-        try {
-          await debitWallet(ctx.user.id, initialBet, 'GAME', 'Double Blackjack');
-          currentBet += initialBet;
-        } catch (err) {
-          await i.reply({
-            content: err instanceof Error ? err.message : 'Không đủ linh thạch để nhân đôi!',
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
-        playerCards.push(deck.pop()!);
-        await i.deferUpdate();
-        collector.stop('done');
-        await finalize(msg);
+      } finally {
+        busy = false;
+        if (collector.ended && !settled) await finalize(msg);
       }
     });
 
-    collector.on('end', async (_collected, reason) => {
-      if (reason !== 'done' && !settled) {
-        await finalize(msg);
-      } else {
-        unlockGameSession(ctx.user.id);
-      }
+    collector.on('end', async () => {
+      if (!busy && !settled) await finalize(msg);
     });
   },
 });

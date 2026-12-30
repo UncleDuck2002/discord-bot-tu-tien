@@ -69,7 +69,8 @@ export async function creditWallet(
  * Atomically debit a user's wallet inside a DB transaction.
  * Throws UserError if the balance is insufficient.
  */
-export async function debitWallet(
+export async function debitInTransaction(
+  tx: Prisma.TransactionClient,
   userId: string,
   amount: number,
   type: TransactionType,
@@ -77,11 +78,10 @@ export async function debitWallet(
 ): Promise<Wallet> {
   const safeAmount = Math.floor(amount);
   if (safeAmount <= 0) {
-    return await getOrCreateWallet(userId);
+    return tx.wallet.upsert({where:{userId},create:{userId},update:{}});
   }
 
-  const cfg = await getGuildConfig();
-  return await prisma.$transaction(async (tx) => {
+
     const current = await tx.wallet.upsert({
       where: { userId },
       create: { userId },
@@ -89,6 +89,7 @@ export async function debitWallet(
     });
 
     if (current.wallet < safeAmount) {
+      const cfg = await tx.guildConfig.findUniqueOrThrow({where:{id:1}});
       throw new UserError(
         `Không đủ linh thạch trong túi! Cần ${formatMoney(safeAmount, cfg.currencyEmoji, cfg.currencyName)}, hiện có ${formatMoney(current.wallet, cfg.currencyEmoji, cfg.currencyName)}.`,
       );
@@ -102,7 +103,6 @@ export async function debitWallet(
       data: { userId, amount: -safeAmount, type, reason },
     });
     return updated;
-  });
 }
 
 export async function depositToBank(

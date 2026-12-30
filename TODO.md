@@ -26,7 +26,10 @@ Dấu chọn thể hiện kết quả đã xác minh. Các mục mở không t�
 | Đạt trên SQLite tạm | Preset mặc định trong schema, migration và mã dự phòng | Kiểm thử DB mới và DB nâng cấp, giữ nguyên lựa chọn đã cấu hình |
 | Giữ nguyên theo yêu cầu | Tỷ lệ bình cảnh bằng 0 và tiểu cảnh cuối kéo dài nhiều cấp | Test mô tả rõ XP nhận và cấp chặn |
 | Đạt với Discord giả lập | Gửi nhắc nhở thất bại cả DM lẫn kênh | Thử lại sau 5 phút, giữ mốc lặp gốc |
-| Cần kiểm thử | Restart giữa phiên đột phá, hết hạn role hoặc bế quan | Không ghi thưởng hoặc trừ phí hai lần |
+| Đạt trên SQLite tạm | Ngắt giao dịch đột phá và bế quan | Giữ phí, đan và trạng thái khi ghi lỗi, không thưởng trùng khi xử lý lại |
+| Đạt với Discord giả lập | Mua role, mất kết nối và gỡ role hết hạn | Đối soát lại đơn, hoàn tiền một lần và thử gỡ lại |
+| Đạt sau khi kết nối lại SQLite | Tiền cược Blackjack và Tỷ thí | Hoàn đúng tiền đang giữ, không hoàn ván đã trả thưởng |
+| Chưa thử trên Discord thật | Kiểm tra thủ công trong môi trường riêng | Đối chiếu role, số dư và thông báo sau một lần dừng bot |
 | Đạt với dữ liệu giả | Khôi phục SQLite trong môi trường tách biệt | Kiểm tra toàn vẹn và đối chiếu số bản ghi sau phục hồi |
 | Giữ nguyên theo yêu cầu | Tự đăng ký lệnh khi bot khởi động | Bot vẫn đăng ký khi kết nối. Chủ dự án tự khởi động lại và deploy thủ công khi cần |
 

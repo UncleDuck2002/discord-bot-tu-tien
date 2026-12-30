@@ -1,7 +1,8 @@
 import { EmbedBuilder } from 'discord.js';
 import { defineCommand } from '../../../core/command.js';
 import { formatMoney } from '../../../utils/format.js';
-import { creditWallet, debitWallet } from '../../economy/economyService.js';
+import { prisma } from '../../../db/prisma.js';
+import { creditWallet, debitInTransaction } from '../../economy/economyService.js';
 import { ensureCanPlayGame, validateBetAmount } from '../gameGuard.js';
 import { BAU_CUA_FACES, parseBauCuaFaces, playBauCua } from '../logic/baucua.js';
 import { playCoinflip, type CoinSide } from '../logic/coinflip.js';
@@ -39,11 +40,14 @@ export const amDuongCommand = defineCommand({
     const rawBet = ctx.options.getInteger('cuoc', true) ?? 0;
     const { bet, emoji, currencyName } = await validateBetAmount(rawBet);
 
-    await debitWallet(ctx.user.id, bet, 'GAME', `Cược Âm Dương (${side})`);
-    const res = playCoinflip(side, bet);
-    if (res.payout > 0) {
-      await creditWallet(ctx.user.id, res.payout, 'GAME', 'Thắng Âm Dương');
-    }
+    const res = await prisma.$transaction(async (tx) => {
+      await debitInTransaction(tx, ctx.user.id, bet, 'GAME', `Cược Âm Dương (${side})`);
+      const outcome = playCoinflip(side, bet);
+      if (outcome.payout > 0) {
+        await creditWallet(ctx.user.id, outcome.payout, 'GAME', 'Thắng Âm Dương', tx);
+      }
+      return outcome;
+    });
 
     const landedLabel = res.landed === 'am' ? '🌑 **Âm**' : '☀️ **Dương**';
     const choiceLabel = res.choice === 'am' ? 'Âm' : 'Dương';
@@ -82,11 +86,14 @@ export const coQuanCommand = defineCommand({
     const rawBet = ctx.options.getInteger('cuoc', true) ?? 0;
     const { bet, emoji, currencyName } = await validateBetAmount(rawBet);
 
-    await debitWallet(ctx.user.id, bet, 'GAME', 'Cược Linh Thạch Cơ Quan');
-    const res = playSlots(bet);
-    if (res.payout > 0) {
-      await creditWallet(ctx.user.id, res.payout, 'GAME', 'Thắng Linh Thạch Cơ Quan');
-    }
+    const res = await prisma.$transaction(async (tx) => {
+      await debitInTransaction(tx, ctx.user.id, bet, 'GAME', 'Cược Linh Thạch Cơ Quan');
+      const outcome = playSlots(bet);
+      if (outcome.payout > 0) {
+        await creditWallet(ctx.user.id, outcome.payout, 'GAME', 'Thắng Linh Thạch Cơ Quan', tx);
+      }
+      return outcome;
+    });
 
     const display = `[ ${res.reels.map((r) => r.emoji).join(' | ')} ]`;
     const net = res.payout - bet;
@@ -136,11 +143,14 @@ export const taiXiuCommand = defineCommand({
     const rawBet = ctx.options.getInteger('cuoc', true) ?? 0;
     const { bet, emoji, currencyName } = await validateBetAmount(rawBet);
 
-    await debitWallet(ctx.user.id, bet, 'GAME', `Cược Tài Xỉu (${choice})`);
-    const res = playTaiXiu(choice, bet);
-    if (res.payout > 0) {
-      await creditWallet(ctx.user.id, res.payout, 'GAME', 'Thắng Tài Xỉu');
-    }
+    const res = await prisma.$transaction(async (tx) => {
+      await debitInTransaction(tx, ctx.user.id, bet, 'GAME', `Cược Tài Xỉu (${choice})`);
+      const outcome = playTaiXiu(choice, bet);
+      if (outcome.payout > 0) {
+        await creditWallet(ctx.user.id, outcome.payout, 'GAME', 'Thắng Tài Xỉu', tx);
+      }
+      return outcome;
+    });
 
     const diceText = res.dice.map((d) => `🎲 **${d}**`).join('  ');
     const outcomeText = res.isTriple
@@ -192,7 +202,8 @@ export const bauCuaCommand = defineCommand({
     const faces = parseBauCuaFaces(rawFaces);
     if (!faces) {
       await ctx.reply({
-        content: 'Mặt đặt cược không hợp lệ! Dùng: `bau`, `cua`, `tom`, `ca`, `ga`, `nai` (vd: `bau cua`).',
+        content:
+          'Mặt đặt cược không hợp lệ! Dùng: `bau`, `cua`, `tom`, `ca`, `ga`, `nai` (vd: `bau cua`).',
         ephemeral: true,
       });
       return;
@@ -202,11 +213,20 @@ export const bauCuaCommand = defineCommand({
     const { bet, emoji, currencyName } = await validateBetAmount(rawBet);
     const totalBet = bet * faces.length;
 
-    await debitWallet(ctx.user.id, totalBet, 'GAME', `Cược Bầu Cua (${faces.join(', ')})`);
-    const res = playBauCua(faces, bet);
-    if (res.totalPayout > 0) {
-      await creditWallet(ctx.user.id, res.totalPayout, 'GAME', 'Thắng Bầu Cua');
-    }
+    const res = await prisma.$transaction(async (tx) => {
+      await debitInTransaction(
+        tx,
+        ctx.user.id,
+        totalBet,
+        'GAME',
+        `Cược Bầu Cua (${faces.join(', ')})`,
+      );
+      const outcome = playBauCua(faces, bet);
+      if (outcome.totalPayout > 0) {
+        await creditWallet(ctx.user.id, outcome.totalPayout, 'GAME', 'Thắng Bầu Cua', tx);
+      }
+      return outcome;
+    });
 
     const metaMap = new Map(BAU_CUA_FACES.map((f) => [f.id, f]));
     const diceLine = res.dice
@@ -218,7 +238,8 @@ export const bauCuaCommand = defineCommand({
 
     const hitLines = res.hits.map((h) => {
       const m = metaMap.get(h.face)!;
-      const multNote = h.count === 3 ? ' *(Tam Linh Hội Tụ ×13!)*' : h.count > 0 ? ` (×${h.count + 1})` : '';
+      const multNote =
+        h.count === 3 ? ' *(Tam Linh Hội Tụ ×13!)*' : h.count > 0 ? ` (×${h.count + 1})` : '';
       return `• ${m.emoji} ${m.label}: xuất hiện **${h.count}** lần → nhận **${h.payout}**${multNote}`;
     });
 

@@ -72,6 +72,15 @@ Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**
 
 Tạo và kiểm tra bản sao lưu trước khi cập nhật. Dừng bot, giữ riêng bản cũ cùng dữ liệu SQLite, chạy `npx.cmd prisma migrate deploy` rồi `npx.cmd prisma generate`. Nếu dùng bản biên dịch, chạy `npm.cmd run build` trước khi khởi động lại. Khi cần quay lại, dùng mã và bản sao dữ liệu cùng phiên bản.
 
+### Khi bot bị gián đoạn
+
+Chỉ chạy **một tiến trình bot trên mỗi database**. Trước khi cập nhật, chờ các ván và phiên đột phá cũ kết thúc. Phiên từ phiên bản chưa có sổ cược không thể tự khôi phục.
+
+- Khi khởi động, bot hoàn số tiền đang giữ cho Blackjack và Tỷ thí chưa có kết quả, kể cả cược nhân đôi. Người chơi mở ván mới. Kết quả đã lưu sẽ không được hoàn lần nữa.
+- Phí đột phá, đan dược và kết quả được lưu cùng lúc trước hiệu ứng thiên kiếp. Phiên chờ bị hủy khi dừng bot. Nếu hiệu ứng bị ngắt sau khi lưu, kết quả vẫn có hiệu lực.
+- Bot xử lý lại phiên bế quan đã đến hạn. Nếu ghi thưởng thất bại, trạng thái bế quan được giữ để thử lại.
+- Đơn mua role chưa rõ kết quả được đối chiếu với Discord theo lịch kiểm tra cửa hàng. Khi xác nhận chưa cấp role, bot hoàn tiền. Nếu Discord chưa phản hồi, đơn vẫn chờ. Bot thử gỡ lại role hết hạn khi lần trước lỗi.
+
 ## Chạy cục bộ (Windows PowerShell)
 ```powershell
 # 1. Cài dependencies

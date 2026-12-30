@@ -1,3 +1,4 @@
+import { refundInterruptedGames } from './modules/games/stakes.js';
 import { createDiscordClient } from './client.js';
 import { reportCriticalError, setErrorReporterClient } from './core/errorReporter.js';
 import { scheduler } from './core/scheduler.js';
@@ -15,6 +16,8 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
 
   await initDatabase();
+  const refunded = await refundInterruptedGames();
+  if (refunded) logger.info({ refunded }, 'Refunded interrupted game sessions');
 
   registerCommands();
   registerComponents();

@@ -34,6 +34,6 @@ Bot phục vụ **một cộng đồng giải trí tổng hợp**. Thành viên 
 
 ## Mốc bàn giao
 
-Bản mã `1d408a2` có 42 lệnh cấp cao nhất, trong đó 5 lệnh hỗ trợ DM. Lần kiểm tra bàn giao ghi nhận 92 bài kiểm thử đạt trong 14 tệp. Đây là mốc tham chiếu. Khi cần xác định trạng thái mới nhất, kiểm tra registry, migration và bộ test hiện hành.
+Bản mã `736d84e` có 42 lệnh cấp cao nhất, trong đó 5 lệnh hỗ trợ DM. Lần kiểm tra bàn giao ghi nhận 92 bài kiểm thử đạt trong 14 tệp. Đây là mốc tham chiếu. Khi cần xác định trạng thái mới nhất, kiểm tra registry, migration và bộ test hiện hành.
 
 Các tài liệu này tổng hợp quyết định từ Antigravity cùng mã nguồn tại thời điểm bàn giao. Không cần truy cập lịch sử chat để bắt đầu. Ghi nhận thay đổi quyết định ngay trong tài liệu tương ứng.

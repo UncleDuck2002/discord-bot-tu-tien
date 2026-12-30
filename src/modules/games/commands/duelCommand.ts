@@ -1,3 +1,4 @@
+import { placeStakes, settleStakes } from '../stakes.js';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -128,6 +129,10 @@ export const tyThiCommand = defineCommand({
         return;
       }
 
+      if (accepted || inviteCollector.ended) {
+        await i.deferUpdate();
+        return;
+      }
       if (i.customId === 'duel:decline') {
         inviteCollector.stop('declined');
         await i.update({
@@ -154,37 +159,12 @@ export const tyThiCommand = defineCommand({
           return;
         }
 
+        accepted = true;
+        let sessionId: string;
         try {
-          await prisma.$transaction(async (tx) => {
-            const a = await tx.wallet.upsert({
-              where: { userId: ctx.user.id },
-              create: { userId: ctx.user.id },
-              update: {},
-            });
-            const b = await tx.wallet.upsert({
-              where: { userId: opponent.id },
-              create: { userId: opponent.id },
-              update: {},
-            });
-            if (a.wallet < bet || b.wallet < bet) {
-              throw new UserError('Một trong hai đạo hữu không còn đủ linh thạch để tỷ thí!');
-            }
-            await tx.wallet.update({
-              where: { userId: ctx.user.id },
-              data: { wallet: { decrement: bet } },
-            });
-            await tx.wallet.update({
-              where: { userId: opponent.id },
-              data: { wallet: { decrement: bet } },
-            });
-            await tx.transaction.createMany({
-              data: [
-                { userId: ctx.user.id, amount: -bet, type: 'GAME', reason: `Cược tỷ thí với ${opponent.id}` },
-                { userId: opponent.id, amount: -bet, type: 'GAME', reason: `Cược tỷ thí với ${ctx.user.id}` },
-              ],
-            });
-          });
+          sessionId = await placeStakes([ctx.user.id, opponent.id], bet, 'Cược tỷ thí');
         } catch (err) {
+          accepted = false;
           unlockGameSession(ctx.user.id, opponent.id);
           await i.reply({
             content: err instanceof Error ? err.message : 'Không thể bắt đầu trận tỷ thí.',
@@ -193,7 +173,6 @@ export const tyThiCommand = defineCommand({
           return;
         }
 
-        accepted = true;
         inviteCollector.stop('accepted');
 
         const moveRow = (disabled = false) =>
@@ -232,7 +211,16 @@ export const tyThiCommand = defineCommand({
               ].join('\n'),
             );
 
-        await i.update({ embeds: [matchEmbed()], components: [moveRow(false)] });
+        try {
+          await i.update({ embeds: [matchEmbed()], components: [moveRow(false)] });
+        } catch (err) {
+          try {
+            await settleStakes(sessionId);
+          } finally {
+            unlockGameSession(ctx.user.id, opponent.id);
+          }
+          throw err;
+        }
 
         const moveCollector = msg.createMessageComponentCollector({
           componentType: ComponentType.Button,
@@ -265,120 +253,93 @@ export const tyThiCommand = defineCommand({
             flags: MessageFlags.Ephemeral,
           });
 
+          if (resolved) return;
           if (moves.size < 2) {
-            await msg.edit({ embeds: [matchEmbed()], components: [moveRow(false)] }).catch(() => undefined);
+            await msg
+              .edit({ embeds: [matchEmbed()], components: [moveRow(false)] })
+              .catch(() => undefined);
             return;
           }
 
           resolved = true;
           moveCollector.stop('resolved');
-          const moveA = moves.get(ctx.user.id)!;
-          const moveB = moves.get(opponent.id)!;
+          try {
+            const moveA = moves.get(ctx.user.id)!;
+            const moveB = moves.get(opponent.id)!;
 
-          const [{ ladder }, cultA, cultB] = await Promise.all([
-            getRealmsAndLadder(),
-            prisma.cultivator.findUnique({ where: { userId: ctx.user.id } }),
-            prisma.cultivator.findUnique({ where: { userId: opponent.id } }),
-          ]);
-          const orderA = cultA ? (getStepForLevel(cultA.level, ladder)?.realmOrder ?? 0) : 0;
-          const orderB = cultB ? (getStepForLevel(cultB.level, ladder)?.realmOrder ?? 0) : 0;
+            const [{ ladder }, cultA, cultB] = await Promise.all([
+              getRealmsAndLadder(),
+              prisma.cultivator.findUnique({ where: { userId: ctx.user.id } }),
+              prisma.cultivator.findUnique({ where: { userId: opponent.id } }),
+            ]);
+            const orderA = cultA ? (getStepForLevel(cultA.level, ladder)?.realmOrder ?? 0) : 0;
+            const orderB = cultB ? (getStepForLevel(cultB.level, ladder)?.realmOrder ?? 0) : 0;
 
-          const result = resolveDuel(moveA, moveB, orderA, orderB);
+            const result = resolveDuel(moveA, moveB, orderA, orderB);
 
-          if (result.winner === 'draw') {
-            await prisma.$transaction(async (tx) => {
-              await tx.wallet.update({
-                where: { userId: ctx.user.id },
-                data: { wallet: { increment: bet } },
-              });
-              await tx.wallet.update({
-                where: { userId: opponent.id },
-                data: { wallet: { increment: bet } },
-              });
-              await tx.transaction.createMany({
-                data: [
-                  { userId: ctx.user.id, amount: bet, type: 'GAME', reason: 'Hoàn cược tỷ thí (hòa)' },
-                  { userId: opponent.id, amount: bet, type: 'GAME', reason: 'Hoàn cược tỷ thí (hòa)' },
-                ],
-              });
-            });
-          } else {
-            const winnerId = result.winner === 'a' ? ctx.user.id : opponent.id;
-            await prisma.$transaction(async (tx) => {
-              await tx.wallet.update({
-                where: { userId: winnerId },
-                data: { wallet: { increment: bet * 2 } },
-              });
-              await tx.transaction.create({
-                data: {
-                  userId: winnerId,
-                  amount: bet * 2,
-                  type: 'GAME',
-                  reason: 'Thắng tỷ thí',
-                },
-              });
-            });
-          }
-
-          unlockGameSession(ctx.user.id, opponent.id);
-
-          const lines = [
-            `<@${ctx.user.id}>: ${DUEL_MOVES[moveA].emoji} **${DUEL_MOVES[moveA].label}**`,
-            `<@${opponent.id}>: ${DUEL_MOVES[moveB].emoji} **${DUEL_MOVES[moveB].label}**`,
-            '',
-          ];
-          if (result.winner === 'draw') {
-            lines.push(`🤝 **Hòa!** Đã hoàn trả ${formatMoney(bet, emoji, currencyName)} cho mỗi bên.`);
-          } else {
-            const winnerId = result.winner === 'a' ? ctx.user.id : opponent.id;
-            const advNote = result.realmAdvantageTriggered
-              ? '\n⚡ *Uy áp cảnh giới áp đảo trong khoảnh khắc giao thủ ngang tài!*'
-              : '';
-            lines.push(
-              `🏆 <@${winnerId}> chiến thắng và nhận ${formatMoney(bet * 2, emoji, currencyName)}!${advNote}`,
+            const winner = result.winner === 'a' ? ctx.user.id : opponent.id;
+            await settleStakes(
+              sessionId,
+              result.winner === 'draw'
+                ? undefined
+                : { userId: winner, amount: bet * 2, reason: 'Thắng tỷ thí' },
             );
-          }
 
-          await msg
-            .edit({
-              embeds: [
-                new EmbedBuilder()
-                  .setColor(result.winner === 'draw' ? 0xfee75c : 0x57f287)
-                  .setTitle('⚔️ Kết quả Tỷ thí')
-                  .setDescription(lines.join('\n')),
-              ],
-              components: [moveRow(true)],
-            })
-            .catch(() => undefined);
+            const lines = [
+              `<@${ctx.user.id}>: ${DUEL_MOVES[moveA].emoji} **${DUEL_MOVES[moveA].label}**`,
+              `<@${opponent.id}>: ${DUEL_MOVES[moveB].emoji} **${DUEL_MOVES[moveB].label}**`,
+              '',
+            ];
+            if (result.winner === 'draw') {
+              lines.push(
+                `🤝 **Hòa!** Đã hoàn trả ${formatMoney(bet, emoji, currencyName)} cho mỗi bên.`,
+              );
+            } else {
+              const winnerId = result.winner === 'a' ? ctx.user.id : opponent.id;
+              const advNote = result.realmAdvantageTriggered
+                ? '\n⚡ *Uy áp cảnh giới áp đảo trong khoảnh khắc giao thủ ngang tài!*'
+                : '';
+              lines.push(
+                `🏆 <@${winnerId}> chiến thắng và nhận ${formatMoney(bet * 2, emoji, currencyName)}!${advNote}`,
+              );
+            }
+
+            await msg
+              .edit({
+                embeds: [
+                  new EmbedBuilder()
+                    .setColor(result.winner === 'draw' ? 0xfee75c : 0x57f287)
+                    .setTitle('⚔️ Kết quả Tỷ thí')
+                    .setDescription(lines.join('\n')),
+                ],
+                components: [moveRow(true)],
+              })
+              .catch(() => undefined);
+          } catch (err) {
+            await settleStakes(sessionId);
+            throw err;
+          } finally {
+            unlockGameSession(ctx.user.id, opponent.id);
+          }
         });
 
         moveCollector.on('end', async () => {
           if (resolved) return;
-          // Timeout: refund both players atomically.
-          await prisma.$transaction(async (tx) => {
-            await tx.wallet.update({
-              where: { userId: ctx.user.id },
-              data: { wallet: { increment: bet } },
-            });
-            await tx.wallet.update({
-              where: { userId: opponent.id },
-              data: { wallet: { increment: bet } },
-            });
-            await tx.transaction.createMany({
-              data: [
-                { userId: ctx.user.id, amount: bet, type: 'GAME', reason: 'Hoàn cược tỷ thí (hết giờ)' },
-                { userId: opponent.id, amount: bet, type: 'GAME', reason: 'Hoàn cược tỷ thí (hết giờ)' },
-              ],
-            });
-          });
-          unlockGameSession(ctx.user.id, opponent.id);
+          resolved = true;
+          try {
+            await settleStakes(sessionId);
+          } finally {
+            unlockGameSession(ctx.user.id, opponent.id);
+          }
           await msg
             .edit({
               embeds: [
                 new EmbedBuilder()
                   .setColor(0x99aab5)
                   .setTitle('⌛ Tỷ thí bị hủy do hết giờ')
-                  .setDescription(`Đã hoàn lại ${formatMoney(bet, emoji, currencyName)} cho cả hai đạo hữu.`),
+                  .setDescription(
+                    `Đã hoàn lại ${formatMoney(bet, emoji, currencyName)} cho cả hai đạo hữu.`,
+                  ),
               ],
               components: [moveRow(true)],
             })

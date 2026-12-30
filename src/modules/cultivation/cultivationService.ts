@@ -40,6 +40,7 @@ export interface GrantXpContext {
   parentChannelId?: string | null;
   roleIds?: readonly string[];
   allowSecluded?: boolean;
+  finishSeclusionAt?: Date;
   incrementMessages?: boolean;
   incrementVoiceMinutes?: number;
 }
@@ -237,6 +238,17 @@ export async function grantXp(
       granted: false, amountGranted: 0, oldLevel: current.level, newLevel: current.level,
       newXp: current.cultivationXp, bottlenecked: false, stageUps: [],
     };
+    // Claim only the session that was read by this command or scheduler tick.
+    if (context.finishSeclusionAt) {
+      if (current.secludedUntil?.getTime() !== context.finishSeclusionAt.getTime()) {
+        return { skipped };
+      }
+      await tx.cultivator.update({
+        where: { userId },
+        data: { secludedUntil: null, seclusionStartedAt: null, seclusionHours: null },
+      });
+      if (amount <= 0) return { skipped };
+    }
     if (!cfg.xpEnabled || excluded || (!context.allowSecluded && isSecluded(current, now))) {
       return { skipped };
     }

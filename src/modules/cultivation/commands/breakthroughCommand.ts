@@ -13,10 +13,15 @@ import { defineCommand } from '../../../core/command.js';
 import { componentRouter } from '../../../core/componentRouter.js';
 import { getGuildConfig } from '../../../db/configService.js';
 import { prisma } from '../../../db/prisma.js';
+import { UserError } from '../../../core/errors.js';
 import { logger } from '../../../logger.js';
 import { formatMoney, formatNumber } from '../../../utils/format.js';
 import { formatTimestamp } from '../../../utils/time.js';
-import { creditWallet, debitWallet, getOrCreateWallet } from '../../economy/economyService.js';
+import {
+  creditWallet,
+  debitInTransaction,
+  getOrCreateWallet,
+} from '../../economy/economyService.js';
 import { consumeBreakthroughPill } from '../../economy/shopService.js';
 import {
   computeBreakthroughRate,
@@ -36,7 +41,13 @@ import {
 } from '../cultivationService.js';
 import { announceCultivationEvent } from '../notifications.js';
 import { loadBreakthroughEvents } from '../eventsLoader.js';
-import { cumulativeXp, describeLevel, resolveAdvance, xpForLevel, type RealmInput } from '../ladder.js';
+import {
+  cumulativeXp,
+  describeLevel,
+  resolveAdvance,
+  xpForLevel,
+  type RealmInput,
+} from '../ladder.js';
 import { resolveXpCurve } from '../xpCurve.js';
 import { protectorXpSource } from '../sources/seclusionXpSource.js';
 
@@ -161,16 +172,22 @@ async function resolveSession(userId: string): Promise<void> {
     clearTimeout(session.timer);
     session.timer = null;
   }
-  activeSessions.delete(userId);
+  try {
+    await finishSession(session);
+  } finally {
+    activeSessions.delete(userId);
+  }
+}
 
+async function finishSession(session: ActiveBreakthroughSession) {
+  const { userId } = session;
   const cfg = await getGuildConfig();
-  const [{ ladder }, cultivator] = await Promise.all([
-    getRealmsAndLadder(),
-    getOrCreateCultivator(userId),
-  ]);
-
+  const { ladder } = await getRealmsAndLadder();
   const msg = session.message;
-  const updateMsg = async (embed: EmbedBuilder, components: ActionRowBuilder<ButtonBuilder>[] = []) => {
+  const updateMsg = async (
+    embed: EmbedBuilder,
+    components: ActionRowBuilder<ButtonBuilder>[] = [],
+  ) => {
     if (!msg) return;
     try {
       await msg.edit({ embeds: [embed], components });
@@ -179,72 +196,150 @@ async function resolveSession(userId: string): Promise<void> {
     }
   };
 
-  // Re-check cost and debit atomically right before resolving.
-  if (session.cost > 0) {
-    try {
-      await debitWallet(
-        userId,
-        session.cost,
-        'BREAKTHROUGH',
-        `Chi phí đột phá ${session.targetRealm.name}`,
-      );
-    } catch {
-      const failEmbed = new EmbedBuilder()
-        .setColor(0xed4245)
-        .setTitle('❌ Đột phá bị hủy')
-        .setDescription(
-          `<@${userId}> không còn đủ ${formatMoney(session.cost, cfg.currencyEmoji, cfg.currencyName)} để chi trả đột phá.`,
-        );
-      await updateMsg(failEmbed);
-      return;
-    }
-  }
-
-  // Consume breakthrough pill atomically if one was reserved for this session.
-  let activePillBonus = session.pillBonus;
-  let activePillName = session.pillName;
-  if (session.pillItemId !== null) {
-    const consumed = await consumeBreakthroughPill(userId, session.pillItemId);
-    if (!consumed) {
-      activePillBonus = 0;
-      activePillName = null;
-    }
-  }
-
-  // Roll random event.
   const events = loadBreakthroughEvents();
-  const event = rollRandomEvent(events, cfg.randomEventChance);
-  const eventModifier = event?.rateModifier ?? 0;
+  // Commit every gameplay effect together, before displaying the tribulation.
+  const settled = await prisma
+    .$transaction(async (tx) => {
+      const cultivator = await tx.cultivator.findUniqueOrThrow({ where: { userId } });
+      const curve = resolveXpCurve(cfg.xpCurvePreset);
+      const advance = resolveAdvance(cultivator.cultivationXp, cultivator.level, ladder, curve);
+      if (
+        !advance.bottlenecked ||
+        advance.newLevel !== session.currentLevel ||
+        ladder.find((step) => step.level > advance.newLevel)?.realmId !== session.targetRealm.id ||
+        isSecluded(cultivator) ||
+        isInjured(cultivator)
+      ) {
+        throw new UserError('Trạng thái tu luyện đã thay đổi. Hãy mở lại phiên đột phá.');
+      }
+      if (session.cost > 0) {
+        await debitInTransaction(
+          tx,
+          userId,
+          session.cost,
+          'BREAKTHROUGH',
+          'Chi phí đột phá ' + session.targetRealm.name,
+        );
+      }
+      // Consume breakthrough pill atomically if one was reserved for this session.
+      let activePillBonus = session.pillBonus;
+      let activePillName = session.pillName;
+      if (session.pillItemId !== null) {
+        const consumed = await consumeBreakthroughPill(tx, userId, session.pillItemId);
+        if (!consumed) {
+          activePillBonus = 0;
+          activePillName = null;
+        }
+      }
 
-  if (event?.xpRewardPct && event.xpRewardPct > 0) {
-    const bonusXp = Math.round(
-      xpForLevel(session.currentLevel, ladder, resolveXpCurve(cfg.xpCurvePreset)) *
-        event.xpRewardPct,
-    );
-    if (bonusXp > 0) {
-      await grantXp(userId, bonusXp, protectorXpSource, { allowSecluded: true });
-    }
-  }
+      // Roll random event.
 
-  const breakdown = computeBreakthroughRate({
-    baseRate: session.baseRate,
-    pity: session.pity,
-    pillBonus: activePillBonus,
-    protectorBonuses: Array.from(session.protectors.values()),
-    eventModifier,
-  });
+      const event = rollRandomEvent(events, cfg.randomEventChance);
+      const eventModifier = event?.rateModifier ?? 0;
 
-  const result = resolveBreakthrough({
-    finalRate: breakdown.finalRate,
-    baseRate: breakdown.baseRate,
-    tribulationRequired: session.targetRealm.tribulationRequired,
-    tribulationBolts: session.targetRealm.tribulationBolts,
-    randomTribulationChance: cfg.randomTribulationChance,
-    tribulationBoltBaseRate: cfg.tribulationBoltBaseRate,
-    severeFailChance: cfg.severeFailChance,
-    event,
-  });
+      if (cfg.xpEnabled && event?.xpRewardPct && event.xpRewardPct > 0) {
+        const bonus = Math.round(
+          xpForLevel(session.currentLevel, ladder, curve) * event.xpRewardPct,
+        );
+        if (bonus > 0)
+          cultivator.cultivationXp += Math.max(
+            1,
+            Math.round(bonus * Math.max(0, cfg.bottleneckXpRate)),
+          );
+      }
+      const breakdown = computeBreakthroughRate({
+        baseRate: session.baseRate,
+        pity: session.pity,
+        pillBonus: activePillBonus,
+        protectorBonuses: Array.from(session.protectors.values()),
+        eventModifier,
+      });
 
+      const result = resolveBreakthrough({
+        finalRate: breakdown.finalRate,
+        baseRate: breakdown.baseRate,
+        tribulationRequired: session.targetRealm.tribulationRequired,
+        tribulationBolts: session.targetRealm.tribulationBolts,
+        randomTribulationChance: cfg.randomTribulationChance,
+        tribulationBoltBaseRate: cfg.tribulationBoltBaseRate,
+        severeFailChance: cfg.severeFailChance,
+        event,
+      });
+
+      const details = { result, event, eventModifier, breakdown, activePillName, activePillBonus };
+      if (result.outcome === 'success') {
+        const newLevel = session.currentLevel + 1;
+        const newFloorXp = Math.max(
+          cultivator.cultivationXp,
+          cumulativeXp(newLevel, ladder, resolveXpCurve(cfg.xpCurvePreset)),
+        );
+        await tx.cultivator.update({
+          where: { userId },
+          data: {
+            level: newLevel,
+            cultivationXp: newFloorXp,
+            breakthroughPity: 0,
+            injuredUntil: null,
+          },
+        });
+
+        const baseReward = cfg.breakthroughMoneyReward * session.targetRealm.order;
+        const finalReward = result.triggeredTribulation
+          ? Math.round(baseReward * cfg.tribulationRewardMultiplier)
+          : baseReward;
+
+        if (finalReward > 0) {
+          await creditWallet(
+            userId,
+            finalReward,
+            result.triggeredTribulation ? 'TRIBULATION' : 'BREAKTHROUGH',
+            `Đột phá thành công ${session.targetRealm.name}`,
+            tx,
+          );
+        }
+
+        return { ...details, newLevel, finalReward, penalty: null };
+      }
+      // Handle normal fail or severe fail.
+      const penalty = computeFailurePenalty(
+        result.outcome,
+        session.currentLevel,
+        cultivator.cultivationXp,
+        cultivator.breakthroughPity,
+        ladder,
+        cfg,
+        new Date(),
+        Math.random,
+        resolveXpCurve(cfg.xpCurvePreset),
+      );
+
+      await tx.cultivator.update({
+        where: { userId },
+        data: {
+          level: penalty.newLevel,
+          cultivationXp: penalty.newXp,
+          breakthroughPity: penalty.newPity,
+          injuredUntil: penalty.injuredUntil,
+        },
+      });
+
+      return { ...details, penalty };
+    })
+    .catch(async (err: unknown) => {
+      await updateMsg(
+        new EmbedBuilder()
+          .setColor(0xed4245)
+          .setTitle('Đột phá bị hủy')
+          .setDescription(
+            err instanceof UserError ? err.message : 'Không thể lưu kết quả đột phá.',
+          ),
+      );
+      if (!(err instanceof UserError)) throw err;
+      return null;
+    });
+  if (!settled) return;
+  const { result, event, eventModifier, breakdown, activePillName, activePillBonus, penalty } =
+    settled;
   // Dramatic step-by-step Heavenly Tribulation rendering.
   if (result.triggeredTribulation && result.tribulation) {
     const trib = result.tribulation;
@@ -274,44 +369,11 @@ async function resolveSession(userId: string): Promise<void> {
     }
   }
 
-  const member = session.guild
-    ? await session.guild.members.fetch(userId).catch(() => null)
-    : null;
+  const member = session.guild ? await session.guild.members.fetch(userId).catch(() => null) : null;
 
-  if (result.outcome === 'success') {
-    const newLevel = session.currentLevel + 1;
-    const newFloorXp = Math.max(
-      cultivator.cultivationXp,
-      cumulativeXp(newLevel, ladder, resolveXpCurve(cfg.xpCurvePreset)),
-    );
-    await prisma.cultivator.update({
-      where: { userId },
-      data: {
-        level: newLevel,
-        cultivationXp: newFloorXp,
-        breakthroughPity: 0,
-        injuredUntil: null,
-      },
-    });
-
-    if (member) {
-      await syncCultivationRoles(member, newLevel);
-    }
-
-    const baseReward = cfg.breakthroughMoneyReward * session.targetRealm.order;
-    const finalReward = result.triggeredTribulation
-      ? Math.round(baseReward * cfg.tribulationRewardMultiplier)
-      : baseReward;
-
-    if (finalReward > 0) {
-      await creditWallet(
-        userId,
-        finalReward,
-        result.triggeredTribulation ? 'TRIBULATION' : 'BREAKTHROUGH',
-        `Đột phá thành công ${session.targetRealm.name}`,
-      );
-    }
-
+  if (penalty === null) {
+    const { newLevel, finalReward } = settled;
+    if (member) await syncCultivationRoles(member, (await getOrCreateCultivator(userId)).level);
     const newLabel = describeLevel(newLevel, ladder);
     const successEmbed = new EmbedBuilder()
       .setColor(0x57f287)
@@ -323,7 +385,9 @@ async function resolveSession(userId: string): Promise<void> {
       .setDescription(
         [
           `Chúc mừng <@${userId}> đã tiến nhập **${newLabel}** (Cấp **${newLevel}**)!`,
-          event ? `🎲 Biến cố: **${event.name}** (${eventModifier >= 0 ? '+' : ''}${pct(eventModifier)}) — ${event.description}` : '',
+          event
+            ? `🎲 Biến cố: **${event.name}** (${eventModifier >= 0 ? '+' : ''}${pct(eventModifier)}) — ${event.description}`
+            : '',
           `Tỉ lệ cuối cùng: **${pct(breakdown.finalRate)}**`,
           activePillName ? `💊 Đã tiêu thụ: **${activePillName}** (+${pct(activePillBonus)})` : '',
           finalReward > 0
@@ -346,31 +410,8 @@ async function resolveSession(userId: string): Promise<void> {
     return;
   }
 
-  // Handle normal fail or severe fail.
-  const penalty = computeFailurePenalty(
-    result.outcome,
-    session.currentLevel,
-    cultivator.cultivationXp,
-    cultivator.breakthroughPity,
-    ladder,
-    cfg,
-    new Date(),
-    Math.random,
-    resolveXpCurve(cfg.xpCurvePreset),
-  );
-
-  await prisma.cultivator.update({
-    where: { userId },
-    data: {
-      level: penalty.newLevel,
-      cultivationXp: penalty.newXp,
-      breakthroughPity: penalty.newPity,
-      injuredUntil: penalty.injuredUntil,
-    },
-  });
-
   if (penalty.droppedStage && member) {
-    await syncCultivationRoles(member, penalty.newLevel);
+    await syncCultivationRoles(member, (await getOrCreateCultivator(userId)).level);
   }
 
   const isSevere = result.outcome === 'severe_fail';
@@ -392,7 +433,7 @@ async function resolveSession(userId: string): Promise<void> {
         result.triggeredTribulation ? '' : `Tỉ lệ cuối cùng: **${pct(breakdown.finalRate)}**`,
         `Tu vi tổn thất: **-${formatNumber(penalty.xpLost)}**`,
         penalty.droppedStage
-          ? `⚠️ **Tụt 1 tiểu cảnh giới** xuống **${describeLevel(penalty.newLevel, ladder)}**!`
+          ? `⚠️ **Tụt ${penalty.levelsDropped} cấp** xuống **${describeLevel(penalty.newLevel, ladder)}**!`
           : '',
         `Dưỡng thương đến: ${formatTimestamp(penalty.injuredUntil, 'R')}`,
         `Tích lũy tỉ lệ lần sau: **+${pct(penalty.newPity)}**`,
@@ -418,7 +459,11 @@ async function handleBreakthroughButton(interaction: ButtonInteraction): Promise
   const action = parts[2] ?? '';
   const session = activeSessions.get(ownerId);
 
-  if (!session || session.resolved) {
+  if (
+    !session ||
+    session.resolved ||
+    (session.message && interaction.message.id !== session.message.id)
+  ) {
     await interaction.reply({
       content: 'Phiên đột phá này đã kết thúc.',
       flags: MessageFlags.Ephemeral,
@@ -437,7 +482,7 @@ async function handleBreakthroughButton(interaction: ButtonInteraction): Promise
       return;
     }
     await interaction.deferUpdate();
-    await resolveSession(ownerId);
+    if (activeSessions.get(ownerId) === session) await resolveSession(ownerId);
     return;
   }
 
@@ -478,6 +523,17 @@ async function handleBreakthroughButton(interaction: ButtonInteraction): Promise
       return;
     }
 
+    if (
+      session.resolved ||
+      session.protectors.has(interaction.user.id) ||
+      session.protectors.size >= session.maxProtectors
+    ) {
+      await interaction.reply({
+        content: 'Phiên đã kết thúc hoặc không thể nhận thêm hộ pháp.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     const bonus = computeProtectorBonus(protector.level, session.currentLevel, cfg);
     session.protectors.set(interaction.user.id, bonus);
 
@@ -610,18 +666,27 @@ export const dotPhaCommand = defineCommand({
       resolved: false,
     };
 
+    if (activeSessions.has(ctx.user.id)) throw new UserError('Đã có phiên đột phá đang diễn ra.');
     activeSessions.set(ctx.user.id, session);
-    const sent = await ctx.reply({
-      embeds: [buildPreparationEmbed(session, cfg.currencyEmoji, cfg.currencyName)],
-      components: buildPreparationComponents(session),
-    });
+    const sent = await ctx
+      .reply({
+        embeds: [buildPreparationEmbed(session, cfg.currencyEmoji, cfg.currencyName)],
+        components: buildPreparationComponents(session),
+      })
+      .catch((err) => {
+        activeSessions.delete(ctx.user.id);
+        throw err;
+      });
 
     if (sent && 'edit' in sent) {
       session.message = sent as Message;
     }
 
+    if (session.resolved) return;
     session.timer = setTimeout(() => {
-      void resolveSession(ctx.user.id);
+      void resolveSession(ctx.user.id).catch((err) =>
+        logger.error({ err }, 'Breakthrough settlement failed'),
+      );
     }, cfg.protectorWindowSec * 1000);
   },
 });

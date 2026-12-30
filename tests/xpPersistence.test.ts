@@ -1,4 +1,27 @@
-import type { Client } from 'discord.js';
+import {
+  PermissionsBitField,
+  type Client,
+  type GuildMember,
+  type ButtonInteraction,
+} from 'discord.js';
+import { buyShopItem, processExpiredShopEffects } from '../src/modules/economy/shopService.js';
+import {
+  doubleStake,
+  placeStakes,
+  settleStakes,
+  refundInterruptedGames,
+} from '../src/modules/games/stakes.js';
+import { componentRouter } from '../src/core/componentRouter.js';
+import {
+  dotPhaCommand,
+  registerBreakthroughComponents,
+} from '../src/modules/cultivation/commands/breakthroughCommand.js';
+import { invalidateLadderCache } from '../src/modules/cultivation/cultivationService.js';
+import { updateGuildConfig } from '../src/db/configService.js';
+vi.mock('../src/logger.js', () => ({
+  logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../src/env.js', () => ({ loadEnv: () => ({ GUILD_ID: 'guild' }) }));
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { prisma } from '../src/db/prisma.js';
 import { grantXp } from '../src/modules/cultivation/cultivationService.js';
@@ -205,4 +228,192 @@ it('preserves existing presets and restores a pre-upgrade backup in isolation', 
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it('keeps an overdue seclusion on failure and pays only once on retry', async () => {
+  const userId = 'rest';
+  const end = new Date(100);
+  await prisma.cultivator.create({ data: { userId, secludedUntil: end, seclusionHours: 1 } });
+  const claim = () =>
+    grantXp(
+      userId,
+      300,
+      { id: 'seclusion', applyModifiers: false },
+      { allowSecluded: true, finishSeclusionAt: end },
+    );
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER fail_rest BEFORE INSERT ON "Transaction" WHEN NEW.userId='rest' BEGIN SELECT RAISE(ABORT,'test'); END`,
+  );
+  await expect(claim()).rejects.toThrow();
+  expect((await prisma.cultivator.findUniqueOrThrow({ where: { userId } })).secludedUntil).toEqual(
+    end,
+  );
+  await prisma.$executeRawUnsafe('DROP TRIGGER fail_rest');
+  await Promise.all([claim(), claim()]);
+  expect(await prisma.cultivator.findUnique({ where: { userId } })).toMatchObject({
+    cultivationXp: 300,
+    secludedUntil: null,
+  });
+});
+
+async function balance(userId: string) {
+  return (await prisma.wallet.findUniqueOrThrow({ where: { userId } })).wallet;
+}
+
+it('rejects an unfunded duel and settles a funded duel only once', async () => {
+  await prisma.wallet.create({ data: { userId: 'a', wallet: 100 } });
+  await expect(placeStakes(['a', 'b'], 30, 'duel')).rejects.toThrow();
+  expect(await balance('a')).toBe(100);
+  await prisma.wallet.create({ data: { userId: 'b', wallet: 100 } });
+  const id = await placeStakes(['a', 'b'], 30, 'duel');
+  await settleStakes(id, { userId: 'a', amount: 60, reason: 'win' });
+  expect(await settleStakes(id)).toBe(false);
+  expect(await balance('a')).toBe(130);
+  expect(await balance('b')).toBe(70);
+});
+
+it('reserves both blackjack stakes and never debits the double twice', async () => {
+  await prisma.wallet.create({ data: { userId: 'bj', wallet: 100 } });
+  const id = await placeStakes(['bj'], 20, 'blackjack');
+  await doubleStake(id, 'bj', 20);
+  await expect(doubleStake(id, 'bj', 20)).rejects.toThrow();
+  expect(await balance('bj')).toBe(60);
+  await prisma.wallet.createMany({
+    data: [
+      { userId: 'aborted-a', wallet: 130 },
+      { userId: 'aborted-b', wallet: 70 },
+    ],
+  });
+  await placeStakes(['aborted-a', 'aborted-b'], 20, 'interrupted duel');
+  await prisma.$disconnect();
+  expect(await refundInterruptedGames()).toBe(2);
+  expect(await refundInterruptedGames()).toBe(0);
+  expect(await balance('aborted-a')).toBe(130);
+  expect(await balance('aborted-b')).toBe(70);
+  expect(await balance('bj')).toBe(100);
+});
+
+it('reconciles an uncertain role grant after reconnect and retries failed removal', async () => {
+  const userId = 'buyer',
+    roleId = 'role';
+  await prisma.wallet.create({ data: { userId, wallet: 100 } });
+  await prisma.shopItem.create({
+    data: {
+      name: 'role',
+      description: 'test',
+      price: 25,
+      type: 'ROLE',
+      roleId,
+      durationMinutes: 10,
+    },
+  });
+  const roles = {
+    cache: new Map(),
+    add: vi.fn().mockRejectedValue(new Error('network')),
+    remove: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined),
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ roles })
+    .mockRejectedValueOnce(new Error('unknown'))
+    .mockResolvedValue({ roles });
+  const guild = {
+    members: {
+      fetch,
+      me: {
+        permissions: new PermissionsBitField(PermissionsBitField.Flags.ManageRoles),
+        roles: { highest: { position: 5 } },
+      },
+    },
+    roles: { cache: new Map([[roleId, { position: 2 }]]) },
+  };
+  const member = { roles, guild } as unknown as GuildMember;
+  const client = { guilds: { cache: new Map([['guild', guild]]) } } as unknown as Client;
+  await expect(buyShopItem(userId, member, 'role', 1)).rejects.toThrow('kiểm tra');
+  expect(await balance(userId)).toBe(75);
+  await processExpiredShopEffects(client);
+  await processExpiredShopEffects(client);
+  expect(await balance(userId)).toBe(100);
+  expect(await prisma.pendingRolePurchase.count()).toBe(0);
+  roles.add.mockResolvedValueOnce(undefined);
+  await buyShopItem(userId, member, 'role', 1);
+  roles.cache.set(roleId, true);
+  await prisma.timedRole.updateMany({ data: { expiresAt: new Date(0) } });
+  await processExpiredShopEffects(client);
+  expect(await prisma.timedRole.count()).toBe(1);
+  await processExpiredShopEffects(client);
+  expect(await prisma.timedRole.count()).toBe(0);
+});
+
+it('commits breakthrough fee, pill and result together even on duplicate start clicks', async () => {
+  const userId = 'cult';
+  const realm = await prisma.realm.create({
+    data: {
+      name: 'second',
+      order: 2,
+      breakthroughCost: 10,
+      stages: { create: { name: 'new', stageIndex: 0, startLevel: 2 } },
+    },
+  });
+  invalidateLadderCache();
+  await updateGuildConfig({ randomEventChance: 0, randomTribulationChance: 0 });
+  await prisma.cultivator.create({ data: { userId, level: 1, cultivationXp: 300 } });
+  await prisma.wallet.create({ data: { userId, wallet: 100 } });
+  const pill = await prisma.shopItem.create({
+    data: {
+      name: 'pill',
+      description: 'test',
+      type: 'CONSUMABLE',
+      effectType: 'BREAKTHROUGH_PILL',
+      effectValue: 0.1,
+      targetRealmId: realm.id,
+      price: 5,
+    },
+  });
+  await prisma.inventoryItem.create({ data: { userId, itemId: pill.id, quantity: 2 } });
+  const message = { id: 'message', edit: vi.fn().mockResolvedValue(undefined) };
+  const ctx = {
+    user: { id: userId },
+    channel: {},
+    guild: null,
+    options: { getBoolean: () => true },
+    reply: vi.fn().mockResolvedValue(message),
+  };
+  registerBreakthroughComponents();
+  await dotPhaCommand.execute(ctx as unknown as Parameters<typeof dotPhaCommand.execute>[0]);
+  expect(await balance(userId)).toBe(100);
+  const click = () =>
+    componentRouter.handleButton({
+      customId: 'dotpha:cult:start',
+      message,
+      user: ctx.user,
+      deferUpdate: async () => {},
+      reply: async () => {},
+    } as unknown as ButtonInteraction);
+  const rng = vi.spyOn(Math, 'random').mockReturnValue(0.01);
+  try {
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER cancel_breakthrough BEFORE UPDATE ON "Cultivator" WHEN NEW.userId='cult' AND NEW.level=2 BEGIN SELECT RAISE(ABORT,'test'); END`,
+    );
+    await click();
+    expect(message.edit).toHaveBeenCalledTimes(1);
+    expect(await balance(userId)).toBe(100);
+    expect(await prisma.inventoryItem.findFirst({ where: { userId } })).toMatchObject({
+      quantity: 2,
+    });
+    expect(await prisma.transaction.count({ where: { userId } })).toBe(0);
+    await prisma.$executeRawUnsafe('DROP TRIGGER cancel_breakthrough');
+    await dotPhaCommand.execute(ctx as unknown as Parameters<typeof dotPhaCommand.execute>[0]);
+    await Promise.all([click(), click()]);
+  } finally {
+    rng.mockRestore();
+  }
+  expect(await balance(userId)).toBe(2090);
+  expect(await prisma.inventoryItem.findFirst({ where: { userId } })).toMatchObject({
+    quantity: 1,
+  });
+  expect(await prisma.cultivator.findUnique({ where: { userId } })).toMatchObject({
+    level: 2,
+    cultivationXp: 300,
+  });
 });
