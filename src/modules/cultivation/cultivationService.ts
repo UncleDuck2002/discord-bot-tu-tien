@@ -196,36 +196,11 @@ export async function grantXp(
   context: GrantXpContext = {},
 ): Promise<GrantXpResult> {
   const cfg = await getGuildConfig();
-  const current = await getOrCreateCultivator(userId);
   const now = new Date();
-
-  if (!cfg.xpEnabled) {
-    return {
-      granted: false,
-      amountGranted: 0,
-      oldLevel: current.level,
-      newLevel: current.level,
-      newXp: current.cultivationXp,
-      bottlenecked: false,
-      stageUps: [],
-    };
-  }
-
-  if (!context.allowSecluded && isSecluded(current, now)) {
-    return {
-      granted: false,
-      amountGranted: 0,
-      oldLevel: current.level,
-      newLevel: current.level,
-      newXp: current.cultivationXp,
-      bottlenecked: false,
-      stageUps: [],
-    };
-  }
-
+  let excluded = false;
   let amount = Math.max(0, Math.round(baseAmount));
 
-  if (source.applyModifiers) {
+  if (cfg.xpEnabled && source.applyModifiers) {
     const channelId = context.channelId ?? context.channel?.id ?? null;
     const parentChannelId = context.parentChannelId ?? null;
     const roleIds =
@@ -238,18 +213,7 @@ export async function grantXp(
       getActiveXpBoostMultiplier(userId, now),
     ]);
 
-    if (isExcludedFromXp(channelId, parentChannelId, roleIds, exclusions)) {
-      return {
-        granted: false,
-        amountGranted: 0,
-        oldLevel: current.level,
-        newLevel: current.level,
-        newXp: current.cultivationXp,
-        bottlenecked: false,
-        stageUps: [],
-      };
-    }
-
+    excluded = isExcludedFromXp(channelId, parentChannelId, roleIds, exclusions);
     const applicable = collectApplicableMultipliers(
       channelId,
       parentChannelId,
@@ -263,55 +227,73 @@ export async function grantXp(
 
   const { ladder } = await getRealmsAndLadder();
   const curve = resolveXpCurve(cfg.xpCurvePreset);
-  const prevAdvance = resolveAdvance(current.cultivationXp, current.level, ladder, curve);
 
-  // While bottlenecked, newly earned XP is throttled by bottleneckXpRate
-  // (default 30%) to reward patience without ever discarding accumulated XP.
-  const effectiveAmount = prevAdvance.bottlenecked
-    ? Math.max(1, Math.round(amount * Math.max(0, cfg.bottleneckXpRate)))
-    : amount;
-
-  const advance = resolveAdvance(current.cultivationXp + effectiveAmount, current.level, ladder, curve);
-
-  const dataToUpdate: {
-    cultivationXp: number;
-    level: number;
-    lastMessageXpAt?: Date;
-    totalMessages?: { increment: number };
-    voiceMinutes?: { increment: number };
-  } = {
-    cultivationXp: advance.cappedXp,
-    level: advance.newLevel,
-  };
-
-  if (context.incrementMessages) {
-    dataToUpdate.lastMessageXpAt = now;
-    dataToUpdate.totalMessages = { increment: 1 };
-  }
-  if (context.incrementVoiceMinutes && context.incrementVoiceMinutes > 0) {
-    dataToUpdate.voiceMinutes = { increment: context.incrementVoiceMinutes };
-  }
-
-  await prisma.cultivator.update({
-    where: { userId },
-    data: dataToUpdate,
-  });
-
-  // Process automatic stage-ups (money reward + role sync + announcement).
-  if (advance.stageUps.length > 0) {
-    let totalMoney = 0;
-    for (const lvl of advance.stageUps) {
-      totalMoney += cfg.stageUpMoneyReward * lvl;
+  // Re-read progress under SQLite's write transaction, including the chat cooldown.
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.cultivator.upsert({
+      where: { userId }, create: { userId }, update: {},
+    });
+    const skipped: GrantXpResult = {
+      granted: false, amountGranted: 0, oldLevel: current.level, newLevel: current.level,
+      newXp: current.cultivationXp, bottlenecked: false, stageUps: [],
+    };
+    if (!cfg.xpEnabled || excluded || (!context.allowSecluded && isSecluded(current, now))) {
+      return { skipped };
     }
+    if (context.incrementMessages && current.lastMessageXpAt &&
+        now.getTime() - current.lastMessageXpAt.getTime() < cfg.messageXpCooldown * 1000) {
+      await tx.cultivator.update({
+        where: { userId }, data: { totalMessages: { increment: 1 } },
+      });
+      return { skipped };
+    }
+
+    const prevAdvance = resolveAdvance(current.cultivationXp, current.level, ladder, curve);
+
+    // While bottlenecked, newly earned XP is throttled by bottleneckXpRate
+    // (default 30%) to reward patience without ever discarding accumulated XP.
+    const effectiveAmount = prevAdvance.bottlenecked
+      ? Math.max(1, Math.round(amount * Math.max(0, cfg.bottleneckXpRate)))
+      : amount;
+
+    const advance = resolveAdvance(current.cultivationXp + effectiveAmount, current.level, ladder, curve);
+
+    const dataToUpdate: {
+      cultivationXp: number;
+      level: number;
+      lastMessageXpAt?: Date;
+      totalMessages?: { increment: number };
+      voiceMinutes?: { increment: number };
+    } = {
+      cultivationXp: advance.cappedXp,
+      level: advance.newLevel,
+    };
+
+    if (context.incrementMessages) {
+      dataToUpdate.lastMessageXpAt = now;
+      dataToUpdate.totalMessages = { increment: 1 };
+    }
+    if (context.incrementVoiceMinutes && context.incrementVoiceMinutes > 0) {
+      dataToUpdate.voiceMinutes = { increment: context.incrementVoiceMinutes };
+    }
+
+    await tx.cultivator.update({
+      where: { userId },
+      data: dataToUpdate,
+    });
+
+    const totalMoney = advance.stageUps.reduce((sum, lvl) => sum + cfg.stageUpMoneyReward * lvl, 0);
     if (totalMoney > 0) {
-      await creditWallet(
-        userId,
-        totalMoney,
-        'STAGE_UP',
-        `Lên cảnh giới ${describeLevel(advance.newLevel, ladder)}`,
-      );
+      await creditWallet(userId, totalMoney, 'STAGE_UP',
+        `Lên cảnh giới ${describeLevel(advance.newLevel, ladder)}`, tx);
     }
+    return { current, advance, prevAdvance, totalMoney };
+  });
+  if (result.skipped) return result.skipped;
+  const { current, advance, prevAdvance, totalMoney } = result;
 
+  // Discord calls must never hold a database transaction open.
+  if (advance.stageUps.length > 0) {
     if (context.member) {
       await syncCultivationRoles(context.member, advance.newLevel);
     }

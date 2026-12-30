@@ -1,4 +1,4 @@
-import type { Wallet } from '@prisma/client';
+import type { Prisma, Wallet } from '@prisma/client';
 import { UserError } from '../../core/errors.js';
 import { getGuildConfig } from '../../db/configService.js';
 import { prisma } from '../../db/prisma.js';
@@ -44,13 +44,14 @@ export async function creditWallet(
   amount: number,
   type: TransactionType,
   reason: string,
+  transaction?: Prisma.TransactionClient,
 ): Promise<Wallet> {
   const safeAmount = Math.floor(amount);
   if (safeAmount <= 0) {
-    return await getOrCreateWallet(userId);
+    return (transaction ?? prisma).wallet.upsert({ where: { userId }, create: { userId }, update: {} });
   }
 
-  return await prisma.$transaction(async (tx) => {
+  const credit = async (tx: Prisma.TransactionClient) => {
     const wallet = await tx.wallet.upsert({
       where: { userId },
       create: { userId, wallet: safeAmount },
@@ -60,7 +61,8 @@ export async function creditWallet(
       data: { userId, amount: safeAmount, type, reason },
     });
     return wallet;
-  });
+  };
+  return transaction ? credit(transaction) : prisma.$transaction(credit);
 }
 
 /**

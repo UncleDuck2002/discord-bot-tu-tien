@@ -18,16 +18,16 @@ Dấu chọn thể hiện kết quả đã xác minh. Các mục mở không t�
 - [ ] Chọn mốc đại cảnh giới, tiểu cảnh giới và role thưởng. Thử trường hợp thêm cảnh giới khi thành viên đã tích lũy XP dư.
 - [ ] Xác định thời gian mong muốn để đạt các mốc đầu và cân bằng nguồn XP theo mục tiêu đó.
 
-## Đề xuất kỹ thuật chờ duyệt
+## Theo dõi kỹ thuật · kết quả cục bộ, chưa triển khai
 
 | Trạng thái | Việc cần kiểm tra | Dấu hiệu hoàn thành |
 | --- | --- | --- |
-| Cần tái hiện | Cấp XP đồng thời từ chat và voice | Tổng XP đúng, thưởng mỗi mốc một lần |
-| Cần đối chiếu | Preset mặc định trong schema, migration và mã dự phòng | Kiểm thử DB mới và DB nâng cấp, giữ nguyên lựa chọn đã cấu hình |
-| Cần chốt hành vi | Tỷ lệ bình cảnh bằng 0 và tiểu cảnh cuối kéo dài nhiều cấp | Test mô tả rõ XP nhận và cấp chặn |
-| Cần kiểm thử | Gửi nhắc nhở thất bại cả DM lẫn kênh | Có trạng thái thất bại và quy tắc thử lại rõ ràng |
+| Đạt trên SQLite tạm | Cấp XP đồng thời từ chat và voice | Tổng XP đúng, thưởng mỗi mốc một lần |
+| Đạt trên SQLite tạm | Preset mặc định trong schema, migration và mã dự phòng | Kiểm thử DB mới và DB nâng cấp, giữ nguyên lựa chọn đã cấu hình |
+| Giữ nguyên theo yêu cầu | Tỷ lệ bình cảnh bằng 0 và tiểu cảnh cuối kéo dài nhiều cấp | Test mô tả rõ XP nhận và cấp chặn |
+| Đạt với Discord giả lập | Gửi nhắc nhở thất bại cả DM lẫn kênh | Thử lại sau 5 phút, giữ mốc lặp gốc |
 | Cần kiểm thử | Restart giữa phiên đột phá, hết hạn role hoặc bế quan | Không ghi thưởng hoặc trừ phí hai lần |
-| Cần diễn tập | Khôi phục SQLite trong môi trường tách biệt | Kiểm tra toàn vẹn và đối chiếu số bản ghi sau phục hồi |
-| Cần quyết định | Tự đăng ký lệnh khi bot khởi động | Quy trình đăng ký phù hợp với cách chủ dự án vận hành |
+| Đạt với dữ liệu giả | Khôi phục SQLite trong môi trường tách biệt | Kiểm tra toàn vẹn và đối chiếu số bản ghi sau phục hồi |
+| Giữ nguyên theo yêu cầu | Tự đăng ký lệnh khi bot khởi động | Bot vẫn đăng ký khi kết nối. Chủ dự án tự khởi động lại và deploy thủ công khi cần |
 
 Khi hoàn thành một mục, ghi kết quả kiểm tra và cập nhật tài liệu liên quan. Chỉ đánh dấu đã triển khai lên Discord khi chủ dự án xác nhận.

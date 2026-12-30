@@ -47,7 +47,7 @@ Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**
 ### Bảng role & Tiện ích
 - **Bảng tự chọn role (`/bangrole`)**: Button hoặc Select Menu; chế độ `MULTI`, `SINGLE`, `ADD_ONLY`; yêu cầu role và/hoặc cảnh giới tối thiểu; tạo/sửa qua Modal.
 - **Bình chọn (`/poll`)**: 2–10 lựa chọn, ẩn danh/công khai, thanh %, hẹn giờ tự đóng.
-- **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `2026-12-31 20:00`), hỗ trợ lặp lại, gửi DM (fallback về kênh).
+- **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `2026-12-31 20:00`), hỗ trợ lặp lại, gửi DM rồi thử kênh gốc nếu cần. Khi cả hai cách đều thất bại, bot thử lại sau 5 phút và giữ mốc lặp ban đầu.
 - **Thông tin**: `/ping`, `/help`, `/userinfo`, `/serverinfo`, `/avatar`, `/roleinfo`.
 
 ## Yêu cầu
@@ -67,6 +67,10 @@ Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**
    - Mở URL để mời bot vào server.
    - Đảm bảo **role cao nhất của bot** nằm **trên** các role cảnh giới, role shop và role bảng chọn.
 4. Bật **Developer Mode** trong Discord để sao chép `CLIENT_ID`, `GUILD_ID`, và `OWNER_ID`.
+
+## Cập nhật bản đang dùng SQLite
+
+Tạo và kiểm tra bản sao lưu trước khi cập nhật. Dừng bot, giữ riêng bản cũ cùng dữ liệu SQLite, chạy `npx.cmd prisma migrate deploy` rồi `npx.cmd prisma generate`. Nếu dùng bản biên dịch, chạy `npm.cmd run build` trước khi khởi động lại. Khi cần quay lại, dùng mã và bản sao dữ liệu cùng phiên bản.
 
 ## Chạy cục bộ (Windows PowerShell)
 ```powershell
@@ -112,6 +116,8 @@ docker compose logs -f
 - Khôi phục: dừng bot → copy file backup mong muốn đè lên `data/bot.db` (xóa `bot.db-wal` và `bot.db-shm` nếu còn) → khởi động lại bot.
 
 ## Kiểm tra chất lượng
+
+Kiểm thử tích hợp dùng `node:sqlite` trên Node.js 22.13+ và tạo cơ sở dữ liệu tạm riêng.
 ```powershell
 npm.cmd run build   # Biên dịch TypeScript (strict)
 npm.cmd run lint    # Kiểm tra ESLint

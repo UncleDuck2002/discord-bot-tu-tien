@@ -12,6 +12,7 @@ import {
 } from '../../utils/time.js';
 
 const MIN_REPEAT_SECONDS = 300; // 5 minutes
+const RETRY_DELAY_MS = 5 * 60_000;
 
 export const remindCommand = defineCommand({
   name: 'remind',
@@ -162,7 +163,12 @@ export const remindCommand = defineCommand({
 export async function processDueReminders(client: Client): Promise<void> {
   const now = new Date();
   const due = await prisma.reminder.findMany({
-    where: { delivered: false, remindAt: { lte: now } },
+    where: {
+      delivered: false,
+      remindAt: { lte: now },
+      OR: [{ retryAt: null }, { retryAt: { lte: now } }],
+    },
+    orderBy: { remindAt: 'asc' },
     take: 50,
   });
 
@@ -212,25 +218,20 @@ export async function processDueReminders(client: Client): Promise<void> {
       }
     }
 
-    if (nextRemindAt) {
-      await prisma.reminder.update({
-        where: { id: reminder.id },
-        data: { remindAt: nextRemindAt },
-      });
-    } else {
-      await prisma.reminder.update({
-        where: { id: reminder.id },
-        data: { delivered: true },
-      });
-    }
+    // A user may delete the reminder while a Discord request is in flight.
+    await prisma.reminder.updateMany({
+      where: { id: reminder.id, delivered: false, remindAt: reminder.remindAt },
+      data: !delivered
+        ? { retryAt: new Date(Date.now() + RETRY_DELAY_MS) }
+        : nextRemindAt
+          ? { remindAt: nextRemindAt, retryAt: null }
+          : { delivered: true, retryAt: null },
+    });
   }
 }
 
 function computeNextOccurrence(current: Date, intervalSec: number, now: Date): Date {
   const stepMs = intervalSec * 1000;
-  let nextMs = current.getTime() + stepMs;
-  while (nextMs <= now.getTime()) {
-    nextMs += stepMs;
-  }
-  return new Date(nextMs);
+  const elapsed = now.getTime() - current.getTime();
+  return new Date(current.getTime() + (Math.floor(elapsed / stepMs) + 1) * stepMs);
 }

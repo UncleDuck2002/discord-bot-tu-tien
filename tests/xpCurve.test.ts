@@ -45,12 +45,13 @@ describe('Lurkr-compatible XP curves', () => {
     }
   });
 
-  it('resolves presets by name and falls back to Lurkr for unknown values', () => {
+  it('resolves presets by name and falls back to MEE6 for unknown values', () => {
     expect(resolveXpCurve('lurkr')).toEqual(XP_CURVE_PRESETS.lurkr);
     expect(resolveXpCurve('amari')).toEqual(XP_CURVE_PRESETS.amari);
     expect(resolveXpCurve('mee6')).toEqual(XP_CURVE_PRESETS.mee6);
-    expect(resolveXpCurve(null)).toEqual(XP_CURVE_PRESETS.lurkr);
-    expect(resolveXpCurve('does-not-exist')).toEqual(XP_CURVE_PRESETS.lurkr);
+    expect(resolveXpCurve(null)).toEqual(XP_CURVE_PRESETS.mee6);
+    expect(resolveXpCurve('does-not-exist')).toEqual(XP_CURVE_PRESETS.mee6);
+    expect(resolveXpCurve('constructor')).toEqual(XP_CURVE_PRESETS.mee6);
   });
 
   it('detects which preset a coefficient list belongs to', () => {

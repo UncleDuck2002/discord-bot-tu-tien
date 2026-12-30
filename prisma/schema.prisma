@@ -377,6 +377,7 @@ model Reminder {
   channelId       String?
   content         String
   remindAt        DateTime
+  retryAt         DateTime?
   intervalSeconds Int?
   delivered       Boolean  @default(false)
   createdAt       DateTime @default(now())

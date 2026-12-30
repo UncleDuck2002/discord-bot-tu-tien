@@ -26,14 +26,14 @@ export const XP_CURVE_PRESET_LABELS: Record<XpCurvePresetName, string> = {
   mee6: 'MEE6',
 };
 
-export const DEFAULT_XP_CURVE_PRESET: XpCurvePresetName = 'lurkr';
+export const DEFAULT_XP_CURVE_PRESET: XpCurvePresetName = 'mee6';
 
 export const MIN_XP_CURVE_COEFFICIENTS = 2;
 export const MAX_XP_CURVE_COEFFICIENTS = 5;
 
 /** Resolve a stored preset name into its coefficients, falling back to the default preset. */
 export function resolveXpCurve(presetName: string | null | undefined): XpCurve {
-  if (presetName && presetName in XP_CURVE_PRESETS) {
+  if (presetName && Object.hasOwn(XP_CURVE_PRESETS, presetName)) {
     return XP_CURVE_PRESETS[presetName as XpCurvePresetName];
   }
   return XP_CURVE_PRESETS[DEFAULT_XP_CURVE_PRESET];

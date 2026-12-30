@@ -10,6 +10,12 @@ Trao đổi bằng tiếng Việt. Đọc [bối cảnh](PROJECT_CONTEXT.md) tr�
 4. Người dùng tự khởi động lại bot và deploy. Không chạy `npm run dev`, `npm start`, `npm run deploy` hoặc khởi động container để kiểm thử. Sự kiện [ready](src/events/ready.ts) tự đăng ký lệnh khi bot kết nối.
 5. Báo lại commit, kết quả kiểm tra, giới hạn chưa xác minh và bước vận hành cần thiết nếu có thay đổi lệnh hoặc schema.
 
+## Trao đổi trước khi triển khai
+
+- Với tính năng mới, tiếp nhận ý tưởng, phân tích mã hiện tại và dùng hộp thoại lựa chọn để chốt những quyết định còn mở. Gom các câu hỏi liên quan, nêu phương án đề xuất và cho phép người dùng tự nhập. Không hỏi lại điều đã thống nhất.
+- Tổng hợp thành bản thiết kế ngắn gồm hành vi, phạm vi, tác động dữ liệu và cách kiểm thử. Sau khi thống nhất mới triển khai, kiểm thử và commit theo quy trình trên. Trong lúc chờ, tiếp tục các việc độc lập như tái hiện lỗi trên dữ liệu giả.
+- Chủ động nhắc người dùng tăng mức suy luận trước phần việc cần phân tích sâu. Gợi ý Medium cho tính năng nhiều tệp, High cho đồng thời, giao dịch, migration hoặc dữ liệu thật. Giải thích ngắn lý do, để người dùng tự đổi và không coi việc đổi model là điều kiện bắt buộc.
+
 ## Dữ liệu và quyền riêng tư
 
 - Coi database hiện có là dữ liệu thật. Dùng SQLite tạm riêng cho kiểm thử ghi. Không chạy reset, db push, migration hay script tính lại XP trên dữ liệu thật khi chưa có yêu cầu cụ thể.
