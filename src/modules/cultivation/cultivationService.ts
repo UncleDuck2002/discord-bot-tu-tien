@@ -24,6 +24,7 @@ import {
   isExcludedFromXp,
   type MultiplierMode,
 } from './multipliers.js';
+import { resolveXpCurve } from './xpCurve.js';
 
 export interface XpSource {
   readonly id: string;
@@ -289,8 +290,9 @@ export async function grantXp(
   }
 
   const { ladder } = await getRealmsAndLadder();
-  const prevAdvance = resolveAdvance(current.cultivationXp, current.level, ladder);
-  const advance = resolveAdvance(current.cultivationXp + amount, current.level, ladder);
+  const curve = resolveXpCurve(cfg.xpCurvePreset);
+  const prevAdvance = resolveAdvance(current.cultivationXp, current.level, ladder, curve);
+  const advance = resolveAdvance(current.cultivationXp + amount, current.level, ladder, curve);
 
   const dataToUpdate: {
     cultivationXp: number;
@@ -396,12 +398,13 @@ export async function adminSetXp(
   xp: number,
   member: GuildMember | null,
 ): Promise<{ level: number; xp: number }> {
-  const { ladder } = await getRealmsAndLadder();
+  const [{ ladder }, cfg] = await Promise.all([getRealmsAndLadder(), getGuildConfig()]);
+  const curve = resolveXpCurve(cfg.xpCurvePreset);
   const safeXp = Math.max(0, Math.floor(xp));
   let level = 0;
   while (
     (ladder.length === 0 || level < ladder.length) &&
-    safeXp >= cumulativeXp(level + 1, ladder)
+    safeXp >= cumulativeXp(level + 1, ladder, curve)
   ) {
     level++;
   }
@@ -419,12 +422,13 @@ export async function adminSetLevel(
   targetLevel: number,
   member: GuildMember | null,
 ): Promise<{ level: number; xp: number }> {
-  const { ladder } = await getRealmsAndLadder();
+  const [{ ladder }, cfg] = await Promise.all([getRealmsAndLadder(), getGuildConfig()]);
+  const curve = resolveXpCurve(cfg.xpCurvePreset);
   const clamped =
     ladder.length > 0
       ? Math.max(0, Math.min(ladder.length, Math.floor(targetLevel)))
       : Math.max(0, Math.floor(targetLevel));
-  const xp = cumulativeXp(clamped, ladder);
+  const xp = cumulativeXp(clamped, ladder, curve);
 
   await prisma.cultivator.upsert({
     where: { userId },

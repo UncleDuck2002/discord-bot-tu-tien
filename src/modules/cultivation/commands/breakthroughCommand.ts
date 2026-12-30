@@ -37,6 +37,7 @@ import {
 } from '../cultivationService.js';
 import { loadBreakthroughEvents } from '../eventsLoader.js';
 import { cumulativeXp, describeLevel, resolveAdvance, xpForLevel, type RealmInput } from '../ladder.js';
+import { resolveXpCurve } from '../xpCurve.js';
 import { protectorXpSource } from '../sources/seclusionXpSource.js';
 
 interface ActiveBreakthroughSession {
@@ -216,7 +217,10 @@ async function resolveSession(userId: string): Promise<void> {
   const eventModifier = event?.rateModifier ?? 0;
 
   if (event?.xpRewardPct && event.xpRewardPct > 0) {
-    const bonusXp = Math.round(xpForLevel(session.currentLevel, ladder) * event.xpRewardPct);
+    const bonusXp = Math.round(
+      xpForLevel(session.currentLevel, ladder, resolveXpCurve(cfg.xpCurvePreset)) *
+        event.xpRewardPct,
+    );
     if (bonusXp > 0) {
       await grantXp(userId, bonusXp, protectorXpSource, { allowSecluded: true });
     }
@@ -276,7 +280,10 @@ async function resolveSession(userId: string): Promise<void> {
 
   if (result.outcome === 'success') {
     const newLevel = session.currentLevel + 1;
-    const newFloorXp = Math.max(cultivator.cultivationXp, cumulativeXp(newLevel, ladder));
+    const newFloorXp = Math.max(
+      cultivator.cultivationXp,
+      cumulativeXp(newLevel, ladder, resolveXpCurve(cfg.xpCurvePreset)),
+    );
     await prisma.cultivator.update({
       where: { userId },
       data: {
@@ -345,6 +352,9 @@ async function resolveSession(userId: string): Promise<void> {
     cultivator.breakthroughPity,
     ladder,
     cfg,
+    new Date(),
+    Math.random,
+    resolveXpCurve(cfg.xpCurvePreset),
   );
 
   await prisma.cultivator.update({
@@ -538,7 +548,12 @@ export const dotPhaCommand = defineCommand({
       return;
     }
 
-    const advance = resolveAdvance(cultivator.cultivationXp, cultivator.level, ladder);
+    const advance = resolveAdvance(
+      cultivator.cultivationXp,
+      cultivator.level,
+      ladder,
+      resolveXpCurve(cfg.xpCurvePreset),
+    );
     if (!advance.bottlenecked) {
       await ctx.reply({
         content:

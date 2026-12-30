@@ -1,3 +1,5 @@
+import { resolveXpCurve, xpForSingleLevel, type XpCurve } from './xpCurve.js';
+
 export interface RealmInput {
   id: number;
   name: string;
@@ -111,23 +113,31 @@ export function getRealmLevelRanges(realms: readonly RealmInput[]): RealmLevelRa
 
 /**
  * XP required to advance from (level - 1) to level.
- * Uses MEE6 curve multiplied by the realm's xpMultiplier (1 if ladder empty or out of bounds).
+ * Uses the configured polynomial XP curve (Lurkr by default) multiplied by the
+ * realm's xpMultiplier (1 if ladder is empty or level is out of bounds).
  */
-export function xpForLevel(level: number, ladder: readonly LadderStep[]): number {
+export function xpForLevel(
+  level: number,
+  ladder: readonly LadderStep[],
+  curve: XpCurve = resolveXpCurve(null),
+): number {
   if (level <= 0) return 0;
-  const prev = level - 1;
-  const base = 5 * prev * prev + 50 * prev + 100;
+  const base = xpForSingleLevel(curve, level);
   const step = ladder[level - 1];
   const mult = step ? step.xpMultiplier : 1;
   return Math.max(1, Math.round(base * mult));
 }
 
 /** Total cumulative XP required to reach `level` starting from level 0. */
-export function cumulativeXp(level: number, ladder: readonly LadderStep[]): number {
+export function cumulativeXp(
+  level: number,
+  ladder: readonly LadderStep[],
+  curve: XpCurve = resolveXpCurve(null),
+): number {
   if (level <= 0) return 0;
   let total = 0;
   for (let l = 1; l <= level; l++) {
-    total += xpForLevel(l, ladder);
+    total += xpForLevel(l, ladder, curve);
   }
   return total;
 }
@@ -152,6 +162,7 @@ export function resolveAdvance(
   totalXp: number,
   currentLevel: number,
   ladder: readonly LadderStep[],
+  curve: XpCurve = resolveXpCurve(null),
 ): AdvanceResult {
   const safeXp = Math.max(0, Math.floor(totalXp));
   let level = Math.max(0, Math.floor(currentLevel));
@@ -159,7 +170,7 @@ export function resolveAdvance(
 
   if (ladder.length === 0) {
     // Classic uncapped leveling when no realms are configured yet.
-    while (safeXp >= cumulativeXp(level + 1, ladder)) {
+    while (safeXp >= cumulativeXp(level + 1, ladder, curve)) {
       level++;
       stageUps.push(level);
     }
@@ -183,7 +194,7 @@ export function resolveAdvance(
       break;
     }
 
-    const threshold = cumulativeXp(level + 1, ladder);
+    const threshold = cumulativeXp(level + 1, ladder, curve);
     const needsBreakthrough = Boolean(currentStep && currentStep.isLastStageOfRealm);
 
     if (needsBreakthrough) {

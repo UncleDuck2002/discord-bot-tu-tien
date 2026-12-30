@@ -20,6 +20,7 @@ export const TUVI_CONFIG_KEYS: readonly ConfigKeyDef[] = [
   { key: 'voiceXpPerMinute', label: 'Tu vi voice mỗi phút', type: 'int', min: 1, max: 1000 },
   { key: 'voiceCountMuted', label: 'Tính voice khi tắt mic/loa', type: 'bool' },
   { key: 'xpMultiplierMode', label: 'Chế độ kết hợp hệ số', type: 'enum', choices: ['highest', 'stack'] },
+  { key: 'xpCurvePreset', label: 'Đường cong tu vi (Lurkr/Amari/MEE6)', type: 'enum', choices: ['lurkr', 'amari', 'mee6'] },
   { key: 'stageUpMoneyReward', label: 'Thưởng linh thạch lên tiểu cảnh (× cấp)', type: 'int', min: 0, max: 1000000 },
   { key: 'seclusionXpPerHour', label: 'Tu vi bế quan mỗi giờ', type: 'int', min: 1, max: 100000 },
   { key: 'seclusionMinHours', label: 'Giờ bế quan tối thiểu', type: 'int', min: 1, max: 24 },

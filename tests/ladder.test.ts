@@ -116,11 +116,14 @@ describe('cultivation ladder', () => {
     expect(res.newLevel).toBe(3);
   });
 
-  it('applies realm xpMultiplier in xpForLevel', () => {
+  it('applies realm xpMultiplier in xpForLevel using the Lurkr curve', () => {
     const ladder = buildLadder(sampleRealms);
-    const lvl1 = xpForLevel(1, ladder); // (0 + 0 + 100) * 1
-    const lvl4 = xpForLevel(4, ladder); // (5*9 + 50*3 + 100) * 2 = 295 * 2 = 590
+    // Lurkr total XP = 50n² − 100n + 150.
+    // Level 1 cost = total(1) − total(0) = 100 − 0 = 100, realm multiplier ×1.
+    const lvl1 = xpForLevel(1, ladder);
+    // Level 4 cost = total(4) − total(3) = 550 − 300 = 250, Trúc Cơ multiplier ×2 → 500.
+    const lvl4 = xpForLevel(4, ladder);
     expect(lvl1).toBe(100);
-    expect(lvl4).toBe(590);
+    expect(lvl4).toBe(500);
   });
 });

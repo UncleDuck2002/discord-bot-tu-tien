@@ -11,6 +11,12 @@ import {
   invalidateLadderCache,
 } from '../cultivationService.js';
 import { describeLevel, getRealmLevelRanges, parseSubStageNames } from '../ladder.js';
+import {
+  describeXpCurve,
+  resolveXpCurve,
+  XP_CURVE_PRESET_LABELS,
+  type XpCurvePresetName,
+} from '../xpCurve.js';
 
 export const canhGioiCommand = defineCommand({
   name: 'canhgioi',
@@ -387,6 +393,18 @@ export const quanLyTuViCommand = defineCommand({
       name: 'danhsach',
       description: 'Xem danh sách loại trừ và hệ số nhân tu vi',
     },
+    {
+      name: 'resetall',
+      description: 'Đặt lại tu vi và cảnh giới của TOÀN BỘ thành viên về 0',
+      options: [
+        {
+          name: 'xacnhan',
+          description: 'Gõ chính xác XAC NHAN RESET để xác nhận hành động không thể hoàn tác',
+          type: 'string',
+          required: true,
+        },
+      ],
+    },
   ],
   async execute(ctx) {
     const sub = ctx.options.getSubcommand(true);
@@ -508,6 +526,11 @@ export const quanLyTuViCommand = defineCommand({
         .setTitle('Cấu hình loại trừ & hệ số nhân tu vi')
         .addFields(
           {
+            name: 'Đường cong tu vi',
+            value: `**${XP_CURVE_PRESET_LABELS[(cfg.xpCurvePreset as XpCurvePresetName) ?? 'lurkr'] ?? cfg.xpCurvePreset}** — \`${describeXpCurve(resolveXpCurve(cfg.xpCurvePreset))}\``,
+            inline: false,
+          },
+          {
             name: 'Chế độ kết hợp hệ số',
             value: cfg.xpMultiplierMode === 'stack' ? 'Cộng dồn (`stack`)' : 'Cao nhất (`highest`)',
             inline: false,
@@ -519,6 +542,33 @@ export const quanLyTuViCommand = defineCommand({
         );
 
       await ctx.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    if (sub === 'resetall') {
+      const confirmation = (ctx.options.getString('xacnhan', true) ?? '').trim();
+      if (confirmation !== 'XAC NHAN RESET') {
+        await ctx.reply({
+          content:
+            'Hành động bị hủy. Để đặt lại tu vi của **toàn bộ** thành viên, hãy gõ chính xác `XAC NHAN RESET` vào tham số `xacnhan`.',
+          ephemeral: true,
+        });
+        return;
+      }
+
+      const result = await prisma.cultivator.updateMany({
+        data: {
+          cultivationXp: 0,
+          level: 0,
+          breakthroughPity: 0,
+          injuredUntil: null,
+        },
+      });
+
+      await ctx.reply({
+        content: `♻️ Đã đặt lại tu vi và cảnh giới của **${result.count}** đạo hữu về 0.\n*Lưu ý: role cảnh giới cũ sẽ được đồng bộ lại khi mỗi người nhận tu vi lần tới, hoặc dùng \`/quanlytuvi setlevel <user> 0\` để gỡ ngay.*`,
+        ephemeral: true,
+      });
     }
   },
 });

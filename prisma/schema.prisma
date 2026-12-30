@@ -27,6 +27,7 @@ model GuildConfig {
   voiceXpPerMinute            Int       @default(10)
   voiceCountMuted             Boolean   @default(false)
   xpMultiplierMode            String    @default("highest") // "highest" | "stack"
+  xpCurvePreset               String    @default("lurkr")   // "lurkr" | "amari" | "mee6"
   levelUpChannelId            String?   // Heavenly Dao (Thiên Đạo) announcement channel
 
   // Realm & Breakthrough settings

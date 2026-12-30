@@ -1,5 +1,6 @@
 import { randomFloat, pickOne, type Rng } from '../../utils/random.js';
 import { cumulativeXp, xpForLevel, type LadderStep } from './ladder.js';
+import { resolveXpCurve, type XpCurve } from './xpCurve.js';
 
 export interface BreakthroughEvent {
   id: string;
@@ -172,6 +173,7 @@ export function computeFailurePenalty(
   cfg: FailurePenaltyConfig,
   now: Date = new Date(),
   rng: Rng = Math.random,
+  curve: XpCurve = resolveXpCurve(null),
 ): FailurePenaltyResult {
   const newPity = clamp(Number((currentPity + cfg.pityStep).toFixed(4)), 0, cfg.pityMax);
   const injuredUntil = new Date(now.getTime() + cfg.injuryCooldownSec * 1000);
@@ -184,7 +186,7 @@ export function computeFailurePenalty(
 
   if (canDropStage) {
     const newLevel = currentLevel - 1;
-    const newXp = cumulativeXp(newLevel, ladder);
+    const newXp = cumulativeXp(newLevel, ladder, curve);
     return {
       newLevel,
       newXp,
@@ -196,8 +198,8 @@ export function computeFailurePenalty(
   }
 
   // Normal fail (or severe fail in a 1-stage realm): lose % of current stage's XP, never drop level.
-  const floorXp = cumulativeXp(currentLevel, ladder);
-  const stageXp = xpForLevel(currentLevel, ladder);
+  const floorXp = cumulativeXp(currentLevel, ladder, curve);
+  const stageXp = xpForLevel(currentLevel, ladder, curve);
   const lossPct = randomFloat(cfg.breakthroughFailXpLossMin, cfg.breakthroughFailXpLossMax, rng);
   const rawLoss = Math.round(stageXp * lossPct);
   const newXp = Math.max(floorXp, currentXp - rawLoss);
