@@ -11,6 +11,7 @@ import {
   invalidateLadderCache,
 } from '../cultivationService.js';
 import { describeLevel, getRealmLevelRanges, parseSubStageNames } from '../ladder.js';
+import { buildRealmPanel } from './realmPanel.js';
 import {
   describeXpCurve,
   resolveXpCurve,
@@ -24,6 +25,10 @@ export const canhGioiCommand = defineCommand({
   category: 'adminCultivation',
   adminOnly: true,
   subcommands: [
+    {
+      name: 'panel',
+      description: 'Mở bảng quản lý cảnh giới bằng nút bấm và biểu mẫu',
+    },
     {
       name: 'them',
       description: 'Thêm một đại cảnh giới mới',
@@ -80,6 +85,20 @@ export const canhGioiCommand = defineCommand({
   ],
   async execute(ctx) {
     const sub = ctx.options.getSubcommand(true);
+
+    if (sub === 'panel') {
+      if (!ctx.interaction) {
+        await ctx.reply({
+          content:
+            'Bảng quản lý dùng biểu mẫu (modal) nên chỉ hoạt động với slash command. Hãy dùng `/canhgioi panel`.',
+          ephemeral: true,
+        });
+        return;
+      }
+      const panel = await buildRealmPanel(null);
+      await ctx.reply({ ...panel, ephemeral: true });
+      return;
+    }
 
     if (sub === 'danhsach') {
       const { realms } = await getRealmsAndLadder();

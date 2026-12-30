@@ -19,6 +19,7 @@ import {
   canhGioiCommand,
   quanLyTuViCommand,
 } from './modules/cultivation/commands/realmAdminCommands.js';
+import { registerRealmPanelComponents } from './modules/cultivation/commands/realmPanel.js';
 import { processDueSeclusions } from './modules/cultivation/sources/seclusionXpSource.js';
 import { processVoiceXpTick } from './modules/cultivation/sources/voiceXpSource.js';
 import { economyAdminCommands } from './modules/economy/commands/economyAdminCommands.js';
@@ -80,6 +81,7 @@ export function registerCommands(): void {
 export function registerComponents(): void {
   registerPollComponents();
   registerBreakthroughComponents();
+  registerRealmPanelComponents();
   registerRolePanelComponents();
 }
 
