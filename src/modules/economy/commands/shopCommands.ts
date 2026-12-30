@@ -39,7 +39,7 @@ function formatItemBadge(item: ShopItem, realmMap: Map<number, string>): string 
 export const tangBaoCacCommand = defineCommand({
   name: 'tangbaocac',
   description: 'Xem các kỳ trân dị bảo đang bày bán tại Tàng Bảo Các',
-  category: 'economy',
+  category: 'shop',
   aliases: ['shop', 'store'],
   cooldownSec: 3,
   async execute(ctx) {
@@ -88,7 +88,7 @@ export const tangBaoCacCommand = defineCommand({
 export const muaCommand = defineCommand({
   name: 'mua',
   description: 'Mua vật phẩm từ Tàng Bảo Các',
-  category: 'economy',
+  category: 'shop',
   aliases: ['buy'],
   cooldownSec: 2,
   options: [
@@ -128,7 +128,7 @@ export const muaCommand = defineCommand({
 export const tuiTruVatCommand = defineCommand({
   name: 'tuitruvat',
   description: 'Xem vật phẩm trong Túi trữ vật',
-  category: 'economy',
+  category: 'shop',
   aliases: ['inv', 'inventory', 'kho'],
   cooldownSec: 3,
   options: [
@@ -188,7 +188,7 @@ export const tuiTruVatCommand = defineCommand({
 export const dungCommand = defineCommand({
   name: 'dung',
   description: 'Sử dụng đan dược hoặc pháp bảo trong Túi trữ vật',
-  category: 'economy',
+  category: 'shop',
   aliases: ['use'],
   cooldownSec: 2,
   options: [

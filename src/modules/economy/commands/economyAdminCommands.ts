@@ -10,7 +10,7 @@ import { adminGiveMoney, adminResetWallet, adminTakeMoney } from '../economyServ
 export const quanLyShopCommand = defineCommand({
   name: 'quanlyshop',
   description: 'Quản lý vật phẩm bày bán trong Tàng Bảo Các',
-  category: 'admin',
+  category: 'adminEconomy',
   adminOnly: true,
   subcommands: [
     {
@@ -266,7 +266,7 @@ export const quanLyShopCommand = defineCommand({
 export const quanLyLinhThachCommand = defineCommand({
   name: 'quanlylinhthach',
   description: 'Quản trị linh thạch và xem sổ giao dịch',
-  category: 'admin',
+  category: 'adminEconomy',
   aliases: ['eco'],
   adminOnly: true,
   subcommands: [

@@ -48,10 +48,14 @@ const CATEGORY_ORDER: readonly CommandCategory[] = [
   'polls',
   'leveling',
   'economy',
+  'shop',
   'games',
   'rolePanels',
   'config',
   'admin',
+  'adminCultivation',
+  'adminEconomy',
+  'adminGames',
 ];
 
 /**

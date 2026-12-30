@@ -15,7 +15,7 @@ import { describeLevel, getRealmLevelRanges, parseSubStageNames } from '../ladde
 export const canhGioiCommand = defineCommand({
   name: 'canhgioi',
   description: 'Quản lý danh sách đại cảnh giới và role tương ứng',
-  category: 'admin',
+  category: 'adminCultivation',
   adminOnly: true,
   subcommands: [
     {
@@ -285,7 +285,7 @@ export const canhGioiCommand = defineCommand({
 export const quanLyTuViCommand = defineCommand({
   name: 'quanlytuvi',
   description: 'Quản trị tu vi, loại trừ và hệ số nhân theo kênh/role',
-  category: 'admin',
+  category: 'adminCultivation',
   adminOnly: true,
   subcommands: [
     {

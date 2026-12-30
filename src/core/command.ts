@@ -21,10 +21,14 @@ export type CommandCategory =
   | 'polls'
   | 'leveling'
   | 'economy'
+  | 'shop'
   | 'games'
   | 'rolePanels'
   | 'config'
-  | 'admin';
+  | 'admin'
+  | 'adminCultivation'
+  | 'adminEconomy'
+  | 'adminGames';
 
 export type CommandOptionType =
   | 'string'

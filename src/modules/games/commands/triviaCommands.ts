@@ -155,7 +155,7 @@ export const vanDaoCommand = defineCommand({
 export const quanLyVanDaoCommand = defineCommand({
   name: 'quanlyvandao',
   description: 'Quản lý kho câu hỏi Vấn Đạo',
-  category: 'admin',
+  category: 'adminGames',
   adminOnly: true,
   subcommands: [
     {
