@@ -1,0 +1,227 @@
+[
+  {
+    "question": "Trong tu tiên, hành động đóng cửa tĩnh tọa để tập trung tu luyện gọi là gì?",
+    "optionA": "Độ kiếp",
+    "optionB": "Bế quan",
+    "optionC": "Đoạt xá",
+    "optionD": "Hạ sơn",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Thứ tự nào sau đây đúng trong hệ thống cảnh giới Phàm Nhân Tu Tiên kinh điển?",
+    "optionA": "Trúc Cơ → Luyện Khí → Kim Đan",
+    "optionB": "Kim Đan → Trúc Cơ → Nguyên Anh",
+    "optionC": "Luyện Khí → Trúc Cơ → Kim Đan",
+    "optionD": "Nguyên Anh → Kim Đan → Hóa Thần",
+    "correctIndex": 2,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Đan dược nổi tiếng nhất giúp tu sĩ Luyện Khí đột phá lên Trúc Cơ thường có tên là gì?",
+    "optionA": "Trúc Cơ Đan",
+    "optionB": "Hồi Xuân Đan",
+    "optionC": "Tẩy Tủy Đan",
+    "optionD": "Hóa Thần Đan",
+    "correctIndex": 0,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Linh khí trời đất tích tụ và kết tinh thành vật trao đổi phổ biến của tu sĩ gọi là gì?",
+    "optionA": "Linh thảo",
+    "optionB": "Linh thạch",
+    "optionC": "Linh hỏa",
+    "optionD": "Linh thú",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Khi tu sĩ đột phá đại cảnh giới và bị sấm sét trời giáng thử thách gọi là gì?",
+    "optionA": "Ngũ hành trận",
+    "optionB": "Tâm ma kiếp",
+    "optionC": "Thiên kiếp / Lôi kiếp",
+    "optionD": "Hỏa độc",
+    "correctIndex": 2,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Trong truyện tiên hiệp, 'Tẩu hỏa nhập ma' chỉ tình trạng nào?",
+    "optionA": "Tu luyện quá nhanh thành tiên",
+    "optionB": "Linh lực rối loạn phản phệ khi tu luyện",
+    "optionC": "Tìm thấy bảo vật cổ đại",
+    "optionD": "Bị mất túi trữ vật",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Vật dụng nhỏ gọn nhưng có không gian riêng bên trong để tu sĩ cất đồ gọi là gì?",
+    "optionA": "Hồ lô rượu",
+    "optionB": "Lò luyện đan",
+    "optionC": "Túi trữ vật / Nhẫn không gian",
+    "optionD": "Bình ngọc",
+    "correctIndex": 2,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Đứng cạnh bảo vệ một tu sĩ đang đột phá hoặc bế quan gọi là gì?",
+    "optionA": "Hộ pháp",
+    "optionB": "Truy sát",
+    "optionC": "Tầm bảo",
+    "optionD": "Luyện khí",
+    "correctIndex": 0,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Bốn giai đoạn tiểu cảnh giới thường gặp là Sơ Kỳ, Trung Kỳ, Hậu Kỳ và gì?",
+    "optionA": "Viên Mãn / Đại Viên Mãn",
+    "optionB": "Khởi Đầu",
+    "optionC": "Phàm Nhân",
+    "optionD": "Sơ Nhập",
+    "correctIndex": 0,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Ngũ hành tương sinh gồm Kim, Thủy, Mộc, Hỏa và yếu tố nào?",
+    "optionA": "Phong",
+    "optionB": "Lôi",
+    "optionC": "Thổ",
+    "optionD": "Băng",
+    "correctIndex": 2,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Theo ngũ hành tương khắc, hành nào khắc Mộc?",
+    "optionA": "Thủy",
+    "optionB": "Kim",
+    "optionC": "Hỏa",
+    "optionD": "Thổ",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Thuật ngữ 'Bình cảnh' trong tu luyện mang ý nghĩa gì?",
+    "optionA": "Chiếc bình đựng đan dược",
+    "optionB": "Rào cản khiến tu vi bị kẹt không tiến thêm được",
+    "optionC": "Cảnh đẹp trên đỉnh núi",
+    "optionD": "Tên một loại linh thú",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Khi dùng thần thức cưỡi lên thanh kiếm bay giữa không trung gọi là gì?",
+    "optionA": "Ngự kiếm phi hành",
+    "optionB": "Thuấn di",
+    "optionC": "Độn thổ",
+    "optionD": "Ẩn thân",
+    "correctIndex": 0,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Linh hỏa thiên nhiên cực mạnh dùng để luyện đan, luyện khí thường gọi là gì?",
+    "optionA": "Đèn dầu",
+    "optionB": "Dị hỏa",
+    "optionC": "Hàn băng",
+    "optionD": "Lôi phù",
+    "correctIndex": 1,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Nơi lưu giữ kinh văn, công pháp của một tông môn thường gọi là gì?",
+    "optionA": "Tàng Kinh Các",
+    "optionB": "Ngự Thú Viên",
+    "optionC": "Tửu Lâu",
+    "optionD": "Linh Điền",
+    "correctIndex": 0,
+    "category": "Tu tiên"
+  },
+  {
+    "question": "Thủ đô của Việt Nam là thành phố nào?",
+    "optionA": "TP. Hồ Chí Minh",
+    "optionB": "Đà Nẵng",
+    "optionC": "Hà Nội",
+    "optionD": "Huế",
+    "correctIndex": 2,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Hành tinh nào lớn nhất trong Hệ Mặt Trời?",
+    "optionA": "Sao Hỏa",
+    "optionB": "Sao Mộc",
+    "optionC": "Sao Thổ",
+    "optionD": "Trái Đất",
+    "correctIndex": 1,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Một năm nhuận có bao nhiêu ngày?",
+    "optionA": "364",
+    "optionB": "365",
+    "optionC": "366",
+    "optionD": "367",
+    "correctIndex": 2,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Đỉnh núi cao nhất Việt Nam là đỉnh nào?",
+    "optionA": "Bà Đen",
+    "optionB": "Fansipan",
+    "optionC": "Langbiang",
+    "optionD": "Ngọc Linh",
+    "correctIndex": 1,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Đại dương lớn nhất trên Trái Đất là gì?",
+    "optionA": "Đại Tây Dương",
+    "optionB": "Ấn Độ Dương",
+    "optionC": "Bắc Băng Dương",
+    "optionD": "Thái Bình Dương",
+    "correctIndex": 3,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Ký hiệu hóa học của vàng là gì?",
+    "optionA": "Ag",
+    "optionB": "Au",
+    "optionC": "Fe",
+    "optionD": "Cu",
+    "correctIndex": 1,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Trong bảng chữ cái tiếng Việt chuẩn có bao nhiêu chữ cái?",
+    "optionA": "26",
+    "optionB": "27",
+    "optionC": "29",
+    "optionD": "30",
+    "correctIndex": 2,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Ai là tác giả của Truyện Kiều?",
+    "optionA": "Nguyễn Trãi",
+    "optionB": "Nguyễn Du",
+    "optionC": "Hồ Xuân Hương",
+    "optionD": "Xuân Diệu",
+    "correctIndex": 1,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Tốc độ ánh sáng trong chân không xấp xỉ bao nhiêu?",
+    "optionA": "300.000 km/s",
+    "optionB": "30.000 km/s",
+    "optionC": "3.000 km/s",
+    "optionD": "150.000 km/s",
+    "correctIndex": 0,
+    "category": "Kiến thức"
+  },
+  {
+    "question": "Số nguyên tố chẵn duy nhất là số nào?",
+    "optionA": "0",
+    "optionB": "2",
+    "optionC": "4",
+    "optionD": "6",
+    "correctIndex": 1,
+    "category": "Kiến thức"
+  }
+]

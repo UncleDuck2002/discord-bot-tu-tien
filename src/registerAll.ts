@@ -23,6 +23,16 @@ import { economyAdminCommands } from './modules/economy/commands/economyAdminCom
 import { economyCommands } from './modules/economy/commands/economyCommands.js';
 import { shopCommands } from './modules/economy/commands/shopCommands.js';
 import { processExpiredShopEffects } from './modules/economy/shopService.js';
+import { blackjackCommand } from './modules/games/commands/blackjackCommand.js';
+import {
+  amDuongCommand,
+  bauCuaCommand,
+  coQuanCommand,
+  taiXiuCommand,
+} from './modules/games/commands/casinoCommands.js';
+import { tyThiCommand } from './modules/games/commands/duelCommand.js';
+import { doanSoCommand } from './modules/games/commands/guessCommand.js';
+import { quanLyVanDaoCommand, vanDaoCommand } from './modules/games/commands/triviaCommands.js';
 import {
   pollCommand,
   processDuePolls,
@@ -45,6 +55,15 @@ export function registerCommands(): void {
     ...economyCommands,
     ...shopCommands,
     ...economyAdminCommands,
+    amDuongCommand,
+    coQuanCommand,
+    taiXiuCommand,
+    bauCuaCommand,
+    blackjackCommand,
+    vanDaoCommand,
+    quanLyVanDaoCommand,
+    doanSoCommand,
+    tyThiCommand,
     configCommand,
     adminCommand,
   ]);
