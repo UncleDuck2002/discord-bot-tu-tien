@@ -36,6 +36,25 @@ with sync_playwright() as p:
         page.on('dialog',lambda dialog: dialog.accept())
         page.goto('https://example.invalid/')
         page.get_by_text('Hồ sơ tu luyện').wait_for()
+        picker = page.get_by_label('Giao diện', exact=True)
+        assert picker.input_value() == 'system'
+        def background():
+            return page.evaluate('getComputedStyle(document.body).backgroundColor')
+        page.emulate_media(color_scheme='light')
+        light = background()
+        page.emulate_media(color_scheme='dark')
+        dark = background()
+        assert dark != light
+        picker.select_option('light')
+        assert background() == light
+        picker.select_option('dark')
+        page.emulate_media(color_scheme='light')
+        page.reload()
+        page.get_by_text('Hồ sơ tu luyện').wait_for()
+        assert picker.input_value() == 'dark' and background() == dark
+        if width == 1360:
+            picker.select_option('system')
+            assert background() == light
         for tab in ['Thành viên','Cấu hình','Lệnh','Lịch sử']:
             page.locator('nav').get_by_text(tab, exact=True).click()
             page.get_by_role('heading',name=tab,exact=True).wait_for()

@@ -10,6 +10,10 @@ React và Vite phục vụ năm trang từ cùng tên miền với API của Wor
 
 Bot D1 kiểm tra cấu hình và gửi phiên bản đã đọc, danh sách lệnh và kênh văn bản hoặc thông báo mỗi 30 giây khi kết nối. Sau 90 giây không có tín hiệu, web báo trạng thái chưa xác định. Khi máy bot tắt, web dùng danh sách gần nhất, thay đổi chờ bot kết nối lại. Danh sách có thể cũ nếu kênh hoặc lệnh vừa thay đổi.
 
+## Giao diện
+
+Chọn Sáng, Tối hoặc Theo hệ thống tại màn hình đăng nhập hoặc thanh điều hướng. Mặc định giao diện theo thiết bị và đổi ngay khi hệ thống đổi chế độ. Trình duyệt lưu lựa chọn riêng trên từng thiết bị.
+
 ## Triển khai lần đầu
 
 Chủ dự án thực hiện các bước sau. Dùng đúng D1 của bot. Không đưa thông tin xác thực vào Git.

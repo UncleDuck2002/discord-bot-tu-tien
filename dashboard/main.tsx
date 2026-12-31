@@ -1,3 +1,4 @@
+import { ThemePicker } from './theme.js';
 import { Members } from './members.js';
 import { request } from './request.js';
 import { createRoot } from 'react-dom/client';
@@ -196,6 +197,7 @@ function App() {
   if (!s)
     return (
       <main className="login">
+        <ThemePicker />
         <MountainSnow size={56} />
         <h1>Thiên Đạo</h1>
         {error ? (
@@ -253,6 +255,7 @@ function App() {
             );
           })}
         </nav>
+        <ThemePicker />
         <form action="/api/logout" method="post">
           <button title="Đăng xuất">
             <LogOut size={17} />
