@@ -54,3 +54,7 @@ Linh thạch và tu vi có sổ theo dõi riêng. Thưởng thăng cấp và v�
 | Tàng Bảo Các | Mua role, vật phẩm sử dụng và đồ sưu tầm |
 
 Điểm danh, làm việc và mini-game tạo thêm hoạt động ngoài chat. Trò chơi gồm Âm Dương, slots, blackjack, bầu cua, tài xỉu, Vấn Đạo, đoán số và tỷ thí. Khi thay đổi luật, kiểm tra giới hạn cược, trạng thái bế quan, phiên đồng thời và lịch sử giao dịch.
+
+## Nhập tiến trình từ bot khác
+
+[Nhập dữ liệu](dashboard/README.md#nhập-và-hoàn-tác) là thao tác quản trị của chủ bot. Tính cấp từ tổng XP theo preset và hệ số cảnh giới hiện tại, bỏ qua bình cảnh trong lần nhập. Không phát thưởng lên cấp, không tạo giao dịch kinh tế. Sau đó áp dụng bình cảnh và đột phá như bình thường. Thay đổi cấp hoặc hoàn tác sẽ yêu cầu bot đồng bộ lại role cảnh giới cho thành viên hiện có.

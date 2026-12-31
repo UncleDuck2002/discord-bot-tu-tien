@@ -46,3 +46,4 @@ Các tài liệu này tổng hợp quyết định từ Antigravity cùng mã ng
 
 [Hướng dẫn dashboard](dashboard/README.md) mô tả Worker riêng dùng chung D1, đăng nhập Discord, các trang quản trị và cách cập nhật. Bot D1 kiểm tra cấu hình mỗi 30 giây. Ghi lịch sử cấu hình và bật tắt lệnh trên cả Discord lẫn web.
 Trang Thành viên dùng migration 0005, danh bạ Discord đồng bộ và hàng đợi thao tác được bot kiểm tra lại. Chỉ chủ bot được reset một hồ sơ hoặc quản lý role đặc quyền. Xem [quy trình nâng cấp](dashboard/README.md#cập-nhật-trang-thành-viên-từ-bản-0004).
+Từ migration D1 0006, chủ bot có thể [nhập và hoàn tác](dashboard/README.md#nhập-và-hoàn-tác) XP, cấp, tin nhắn và phút voice theo lô. Triển khai tính năng và xác nhận nhập dữ liệu thật là hai thao tác riêng.

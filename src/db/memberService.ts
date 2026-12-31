@@ -96,6 +96,14 @@ export function startMemberService(guild: Guild) {
         orderBy: { stamp: 'asc' },
         take: 5,
       });
+      if (jobs.length < 5)
+        jobs.push(
+          ...(await prisma.memberJob.findMany({
+            where: { status: 'importRole' },
+            orderBy: { stamp: 'asc' },
+            take: 5 - jobs.length,
+          })),
+        );
       for (const job of jobs) {
         await processJob(guild, job);
         dirty = true;

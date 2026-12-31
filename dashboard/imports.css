@@ -1,0 +1,96 @@
+.imports fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.imports section {
+  margin-bottom: 18px;
+}
+.imports .drop {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  border: 2px dashed light-dark(#adc4b7, #507d69);
+  padding: 24px 10px;
+  margin: 18px 0;
+  border-radius: 14px;
+  background: light-dark(#f6faf3, #142822);
+  cursor: pointer;
+}
+.imports .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+}
+.imports .fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.imports select,
+.imports input {
+  max-width: 100%;
+  accent-color: #408364;
+}
+.imports input[type='number'] {
+  width: 132px;
+}
+.imports .primary {
+  background: #185349;
+  color: white;
+}
+.imports [type='checkbox'] {
+  margin-right: 6px;
+}
+.imports .review {
+  overflow: auto;
+}
+.imports table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.imports td,
+.imports th {
+  padding: 12px;
+  border-bottom: 1px solid light-dark(#dbe1db, #37413e);
+}
+.imports th {
+  background: light-dark(#edf3eb, #21352c);
+}
+.imports .lower {
+  color: light-dark(#a4382a, #ffb4a6);
+}
+.imports details {
+  margin: 16px 0;
+}
+.imports summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.imports progress {
+  accent-color: #32916b;
+  width: 100%;
+}
+.imports .distribution {
+  display: grid;
+  grid-template-columns: 58px 1fr 92px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 4px 0;
+}
+.distribution progress {
+  display: block;
+  height: 9px;
+}
+.distribution progress:first-child {
+  accent-color: #839594;
+}

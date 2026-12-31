@@ -180,6 +180,18 @@ it('syncs current members including bots, paginates, checks rights and preserves
     await p.adminRole.create({ data: { roleId: rid, addedBy: 'owner' } });
     expect(await attempt()).toBe('failed');
     expect(add).toHaveBeenCalledOnce();
+    const sync = await p.memberJob.create({
+      data: {
+        id: 'import-sync',
+        actor: 'owner',
+        target,
+        payload: 'run',
+        stamp: Date.now() - 600000,
+        status: 'importRole',
+      },
+    });
+    await processJob(guild as unknown as Guild, sync);
+    expect((await p.memberJob.findUniqueOrThrow({ where: { id: sync.id } })).status).toBe('done');
   } finally {
     await f.cleanup();
   }

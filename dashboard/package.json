@@ -6,7 +6,9 @@
     "build": "tsc --noEmit && vite build && esbuild api.ts --bundle --format=esm --outfile=build/api.js"
   },
   "dependencies": {
+    "@types/papaparse": "^5.5.3",
     "lucide-react": "^1.98.0",
+    "papaparse": "^5.7.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

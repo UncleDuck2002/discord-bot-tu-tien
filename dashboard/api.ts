@@ -1,3 +1,4 @@
+import { importApi } from './importApi.js';
 import { memberApi } from './memberApi.js';
 import type { D1Database } from '@cloudflare/workers-types';
 import { fields, parse } from './fields.js';
@@ -135,6 +136,7 @@ async function handle(req: Request, env: Env) {
     bytes.slice(12),
   );
   const user = await authorize(env, new TextDecoder().decode(plain));
+  if (path === '/api/imports') return importApi(req, db, user.id, env.OWNER_ID, env.GUILD_ID);
   if (['/api/member', '/api/members', '/api/member-job'].includes(path))
     return memberApi(req, db, user.id, user.id === env.OWNER_ID);
   if (path === '/api/save' && req.method === 'POST')
@@ -174,7 +176,7 @@ async function handle(req: Request, env: Env) {
   ]);
   if (!config.results.length) fail(503, 'Cần khởi tạo cấu hình bot trước.');
   return Response.json({
-    user,
+    user: { ...user, owner: user.id === env.OWNER_ID },
     config: config.results[0],
     status: status.results[0],
     stats: stats.results[0],

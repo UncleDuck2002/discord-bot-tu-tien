@@ -1,9 +1,11 @@
+import { Imports } from './Imports.js';
 import { ThemePicker } from './theme.js';
 import { Members } from './members.js';
 import { request } from './request.js';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import {
+  FileUp,
   LayoutDashboard,
   Users,
   SlidersHorizontal,
@@ -20,14 +22,14 @@ import './style.css';
 type Row = Record<string, string | number | null>;
 type Log = { id: string; actor: string; stamp: number; source: string; changes: string };
 type State = {
-  user: { username: string };
+  user: { username: string; owner: boolean };
   config: Row;
   status?: { stamp: number; commands: string; channels: string; applied: string };
   stats: Row;
   recent: Log[];
 };
-const names = ['Tổng quan', 'Thành viên', 'Cấu hình', 'Lệnh', 'Lịch sử'];
-const icons = [LayoutDashboard, Users, SlidersHorizontal, Terminal, History];
+const names = ['Tổng quan', 'Thành viên', 'Cấu hình', 'Lệnh', 'Lịch sử', 'Nhập dữ liệu'];
+const icons = [LayoutDashboard, Users, SlidersHorizontal, Terminal, History, FileUp];
 const time = (n: number) => new Date(n).toLocaleString('vi-VN');
 const label = (k: string) =>
   fields.find((f) => f.key === k)?.label ?? (k === 'disabledCommands' ? 'Lệnh đã tắt' : k);
@@ -133,7 +135,7 @@ function Audit() {
     </>
   );
 }
-const routes = ['overview', 'members', 'config', 'commands', 'history'];
+const routes = ['overview', 'members', 'config', 'commands', 'history', 'imports'];
 function currentPage() {
   return Math.max(0, routes.indexOf(location.hash.slice(1).split('/')[0]));
 }
@@ -239,6 +241,7 @@ function App() {
         </h2>
         <nav>
           {names.map((name, i) => {
+            if (i === 5 && !s.user.owner) return null;
             const Icon = icons[i];
             return (
               <button
@@ -430,6 +433,7 @@ function App() {
           </section>
         )}
         {page === 4 && <Audit key={refresh} />}
+        {page === 5 && (s.user.owner ? <Imports /> : <p>Chỉ chủ bot có quyền nhập dữ liệu.</p>)}
       </main>
     </>
   );

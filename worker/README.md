@@ -102,3 +102,4 @@ Các kiểm thử D1 chạy Worker thật trong Miniflare với D1 mô phỏng v
 
 Xem [hướng dẫn cập nhật dashboard](../dashboard/README.md) trước khi áp dụng migration 0004. Quy trình migrations apply ở trên áp dụng tất cả migration đang chờ, kể cả 0004.
 Từ bản 0004, xem [nâng cấp trang Thành viên](../dashboard/README.md#cập-nhật-trang-thành-viên-từ-bản-0004) trước khi áp dụng 0005.
+Từ bản 0005, xem [nâng cấp 0006](../dashboard/README.md#nâng-cấp-từ-0005). Hai bảng mới chỉ dùng bởi API dashboard trên D1.

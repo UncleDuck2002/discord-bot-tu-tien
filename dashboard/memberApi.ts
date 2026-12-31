@@ -106,7 +106,7 @@ export async function memberApi(req: Request, db: D1Database, actor: string, own
       ),
       db
         .prepare(
-          "SELECT id,status,CASE WHEN status IN ('done','failed') THEN result ELSE '' END result,stamp FROM MemberJob WHERE actor=? AND target=? ORDER BY stamp DESC LIMIT 1",
+          "SELECT id,status,CASE WHEN status IN ('done','failed') THEN result ELSE '' END result,stamp FROM MemberJob WHERE actor=? AND target=? AND status!='importRole' ORDER BY stamp DESC LIMIT 1",
         )
         .bind(actor, id),
     ]);

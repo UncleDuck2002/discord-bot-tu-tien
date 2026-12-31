@@ -224,7 +224,9 @@ export async function processJob(guild: Guild, job: MemberJob) {
   const owner = loadEnv().OWNER_ID === job.actor;
   let stage = job.status;
   try {
-    if (Date.now() - job.stamp > 300000) reject('Yêu cầu quá 5 phút. Hãy kiểm tra lại hồ sơ.');
+    if (stage === 'importRole' && !owner) reject('Chỉ chủ bot được nhập.');
+    if (stage !== 'importRole' && Date.now() - job.stamp > 300000)
+      reject('Yêu cầu quá 5 phút. Hãy kiểm tra lại hồ sơ.');
     const actor = owner ? null : await guild.members.fetch({ user: job.actor, force: true });
     const member = await guild.members.fetch({ user: job.target, force: true });
     await guild.roles.fetch();
@@ -234,24 +236,43 @@ export async function processJob(guild: Guild, job: MemberJob) {
       const admins = new Set((await tx.adminRole.findMany()).map((r) => r.roleId));
       if (!owner && !actor?.roles.cache.some((r) => admins.has(r.id)))
         reject('Người yêu cầu không còn quyền quản trị.');
+      if (stage === 'importRole') {
+        // Derive roles from the latest level even when an undo was queued while offline.
+        const c = await tx.cultivator.findUnique({ where: { userId: live.target } });
+        const realms = await tx.realm.findMany({
+          include: { stages: { orderBy: { stageIndex: 'asc' } } },
+        });
+        const step = getStepForLevel(c?.level ?? 0, buildLadder(realms));
+        const managed = new Set(
+          realms.flatMap((r) => [r.roleId, ...r.stages.map((s) => s.roleId)]),
+        );
+        const keep = [
+          ...new Set([step?.realmRoleId, step?.stageRoleId].filter((id): id is string => !!id)),
+        ];
+        const roles = profile(member).roles;
+        return {
+          add: keep.filter((id) => !roles.includes(id)),
+          remove: roles.filter((id) => managed.has(id) && !keep.includes(id)),
+        };
+      }
       if (stage === 'roles') return JSON.parse(live.result) as Plan;
       return applyMemberEdit(tx, live, member, owner, admins);
     });
-    if (!plan || (!plan.add.length && !plan.remove.length)) return;
-    stage = 'roles';
+    if (!plan || (stage !== 'importRole' && !plan.add.length && !plan.remove.length)) return;
+    if (stage !== 'importRole') stage = 'roles';
     const admins = new Set((await prisma.adminRole.findMany()).map((r) => r.roleId));
     for (const op of ['remove', 'add'] as const)
       for (const id of plan[op]) {
-        checkRole(member, id, owner, admins);
+        checkRole(member, id, owner && stage !== 'importRole', admins);
         if (member.roles.cache.has(id) !== (op === 'add'))
           await member.roles[op](id, 'Dashboard ' + job.actor);
       }
     await prisma.$transaction(async (tx) => {
       const active = await tx.memberJob.updateMany({
-        where: { id: job.id, status: 'roles' },
+        where: { id: job.id, status: stage },
         data: { status: 'done', result: 'Đã đồng bộ role Discord.' },
       });
-      if (active.count)
+      if (active.count && (plan.add.length || plan.remove.length))
         await tx.dashboardAudit.create({
           data: {
             id: randomUUID(),
