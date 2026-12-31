@@ -1,6 +1,7 @@
 import {
   PermissionsBitField,
   type Client,
+  type Guild,
   type GuildMember,
   type ButtonInteraction,
 } from 'discord.js';
@@ -92,7 +93,8 @@ it('persists independent command edits and restores a group in a single update',
   expect(await disabledCommands()).toEqual(new Set(['help', 'ping']));
   const saved = await prisma.guildConfig.findUniqueOrThrow({ where: { id: 1 } });
   expect(JSON.parse(saved.disabledCommands)).toEqual(['help', 'ping']);
-  await setCommandsEnabled([helpCommand, pingCommand], true);
+  await setCommandsEnabled([helpCommand, pingCommand], true, 'test-admin');
+  expect(await prisma.dashboardAudit.findMany({ where: { actor: 'test-admin' } })).toHaveLength(1);
   expect(await disabledCommands()).toEqual(new Set());
 });
 
@@ -440,4 +442,19 @@ it('commits breakthrough fee, pill and result together even on duplicate start c
     level: 2,
     cultivationXp: 300,
   });
+});
+it('refreshes cached settings and records the applied version and Discord actor', async () => {
+  const { syncDashboard } = await import('../src/db/dashboard.js');
+  const { getGuildConfig } = await import('../src/db/configService.js');
+  const before = await getGuildConfig();
+  const next = await prisma.guildConfig.update({ where: { id: 1 }, data: { prefix: '??' } });
+  expect((await getGuildConfig()).prefix).toBe(before.prefix);
+  await syncDashboard({ channels: { cache: [] } } as unknown as Guild);
+  expect((await getGuildConfig()).prefix).toBe('??');
+  expect((await prisma.dashboardStatus.findUniqueOrThrow({ where: { id: 1 } })).applied).toBe(
+    String(next.updatedAt.getTime()),
+  );
+  await updateGuildConfig({ prefix: before.prefix }, 'config-admin');
+  const logs = await prisma.dashboardAudit.findMany({ where: { actor: 'config-admin' } });
+  expect(JSON.parse(logs[0]!.changes)).toEqual([['prefix', '??', before.prefix]]);
 });

@@ -338,5 +338,25 @@ export const tables = {
       "delivered",
       "createdAt"
     ]
+  },
+  "DashboardAudit": {
+    "pk": "id",
+    "columns": [
+      "id",
+      "actor",
+      "source",
+      "changes",
+      "stamp"
+    ]
+  },
+  "DashboardStatus": {
+    "pk": "id",
+    "columns": [
+      "id",
+      "stamp",
+      "applied",
+      "commands",
+      "channels"
+    ]
   }
 };

@@ -405,3 +405,20 @@ model Reminder {
   @@index([delivered, remindAt])
   @@index([userId, delivered])
 }
+
+model DashboardAudit {
+  id      String @id
+  actor   String
+  source  String
+  changes String
+  stamp   Float
+  @@index([stamp])
+}
+
+model DashboardStatus {
+  id       Int @id
+  stamp    Float
+  applied  String
+  commands String
+  channels String @default("[]")
+}

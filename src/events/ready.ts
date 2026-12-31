@@ -28,6 +28,23 @@ export function registerReadyEvent(client: Client): void {
       );
     }
 
+    if (process.env.DB_BACKEND === 'd1') {
+      const { syncDashboard } = await import('../db/dashboard.js');
+      let running = false;
+      const sync = async () => {
+        if (running || !client.isReady()) return;
+        running = true;
+        try {
+          await syncDashboard(readyClient.guilds.cache.get(env.GUILD_ID));
+        } catch (err) {
+          logger.warn({ err }, 'Dashboard sync failed');
+        } finally {
+          running = false;
+        }
+      };
+      void sync();
+      setInterval(sync, 30000).unref();
+    }
     scheduler.start(15_000);
   });
 }

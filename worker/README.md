@@ -97,3 +97,7 @@ try {
 ```
 
 Các kiểm thử D1 chạy Worker thật trong Miniflare với D1 mô phỏng và khóa giả. Bài kiểm tra sao lưu riêng SQLite chỉ chạy trong lượt mặc định.
+
+## Dashboard
+
+Xem [hướng dẫn cập nhật dashboard](../dashboard/README.md) trước khi áp dụng migration 0004. Quy trình migrations apply ở trên áp dụng tất cả migration đang chờ, kể cả 0004.

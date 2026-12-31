@@ -23,7 +23,8 @@ vi.mock('../src/db/prisma.js', () => {
     prisma: {
       guildConfig,
       adminRole: { findMany: async () => [{ roleId: 'mod' }] },
-      $transaction: (fn: (tx: unknown) => unknown) => fn({ guildConfig }),
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({ guildConfig, dashboardAudit: { create: vi.fn() } }),
     },
   };
 });

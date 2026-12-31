@@ -41,3 +41,7 @@ Bot phục vụ **một cộng đồng giải trí tổng hợp**. Thành viên 
 Bản mã `736d84e` có 42 lệnh cấp cao nhất, trong đó 5 lệnh hỗ trợ DM. Lần kiểm tra bàn giao ghi nhận 92 bài kiểm thử đạt trong 14 tệp. Đây là mốc tham chiếu. Khi cần xác định trạng thái mới nhất, kiểm tra registry, migration và bộ test hiện hành.
 
 Các tài liệu này tổng hợp quyết định từ Antigravity cùng mã nguồn tại thời điểm bàn giao. Không cần truy cập lịch sử chat để bắt đầu. Ghi nhận thay đổi quyết định ngay trong tài liệu tương ứng.
+
+## Dashboard quản trị
+
+[Hướng dẫn dashboard](dashboard/README.md) mô tả Worker riêng dùng chung D1, đăng nhập Discord, các trang quản trị và cách cập nhật. Bot D1 kiểm tra cấu hình mỗi 30 giây. Ghi lịch sử cấu hình và bật tắt lệnh trên cả Discord lẫn web.

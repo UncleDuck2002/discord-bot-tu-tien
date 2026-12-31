@@ -17,3 +17,6 @@ data/*.bak
 .env.*
 !.env.example
 worker/dist/
+dashboard/build/
+.wrangler/
+dashboard/wrangler.json

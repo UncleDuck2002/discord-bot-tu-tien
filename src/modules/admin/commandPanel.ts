@@ -140,7 +140,7 @@ export function registerCommandPanel() {
     await i.deferUpdate();
     if (action === 'on' || action === 'off') {
       const { targets } = selection(group, name);
-      await setCommandsEnabled(targets, action === 'on');
+      await setCommandsEnabled(targets, action === 'on',i.user.id);
     }
     await i.editReply(await panel(group, name));
   });

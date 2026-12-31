@@ -110,9 +110,7 @@ function onOff(value: boolean): string {
 
 export function buildNotificationPanel(cfg: GuildConfig): {
   embeds: EmbedBuilder[];
-  components: Array<
-    ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<ChannelSelectMenuBuilder>
-  >;
+  components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<ChannelSelectMenuBuilder>>;
 } {
   const embed = new EmbedBuilder()
     .setColor(PANEL_COLOR)
@@ -129,7 +127,9 @@ export function buildNotificationPanel(cfg: GuildConfig): {
       },
       {
         name: 'Trạng thái từng loại',
-        value: TOGGLES.map((t) => `${t.emoji} ${t.label}: ${onOff(Boolean(cfg[t.key]))}`).join('\n'),
+        value: TOGGLES.map((t) => `${t.emoji} ${t.label}: ${onOff(Boolean(cfg[t.key]))}`).join(
+          '\n',
+        ),
         inline: false,
       },
       {
@@ -247,9 +247,10 @@ async function handleNotifyButton(interaction: ButtonInteraction): Promise<void>
 
     const cfg = await getGuildConfig();
     const next = !cfg[def.key];
-    const updated = await updateGuildConfig({ [def.key]: next } as Partial<
-      Omit<GuildConfig, 'id' | 'updatedAt'>
-    >);
+    const updated = await updateGuildConfig(
+      { [def.key]: next } as Partial<Omit<GuildConfig, 'id' | 'updatedAt'>>,
+      interaction.user.id,
+    );
 
     await interaction.update(buildNotificationPanel(updated));
     await interaction.followUp({
@@ -265,6 +266,7 @@ async function handleNotifyButton(interaction: ButtonInteraction): Promise<void>
     for (const t of TOGGLES) patch[t.key] = value;
     const updated = await updateGuildConfig(
       patch as Partial<Omit<GuildConfig, 'id' | 'updatedAt'>>,
+      interaction.user.id,
     );
     await interaction.update(buildNotificationPanel(updated));
     await interaction.followUp({
@@ -291,8 +293,8 @@ async function handleNotifyChannelSelect(interaction: AnySelectMenuInteraction):
 
   const updated =
     which === 'dotpha'
-      ? await updateGuildConfig({ breakthroughChannelId: channelId })
-      : await updateGuildConfig({ levelUpChannelId: channelId });
+      ? await updateGuildConfig({ breakthroughChannelId: channelId }, interaction.user.id)
+      : await updateGuildConfig({ levelUpChannelId: channelId }, interaction.user.id);
 
   await interaction.update(buildNotificationPanel(updated));
   await interaction.followUp({
@@ -326,7 +328,7 @@ async function handleNotifyModal(interaction: ModalSubmitInteraction): Promise<v
     return;
   }
 
-  await updateGuildConfig({ notifyStageUpMinLevel: value });
+  await updateGuildConfig({ notifyStageUpMinLevel: value }, interaction.user.id);
   await interaction.reply({
     content:
       value > 0

@@ -147,7 +147,7 @@ export const configCommand = defineCommand({
         await ctx.reply({ content: vi.config.prefixInvalid, ephemeral: true });
         return;
       }
-      await updateGuildConfig({ prefix: value });
+      await updateGuildConfig({ prefix: value }, ctx.user.id);
       await ctx.reply({ content: vi.config.prefixUpdated(value), ephemeral: true });
       return;
     }
@@ -155,11 +155,11 @@ export const configCommand = defineCommand({
     if (sub === 'logchannel') {
       const channel = ctx.options.getChannel('channel', false);
       if (!channel) {
-        await updateGuildConfig({ logChannelId: null });
+        await updateGuildConfig({ logChannelId: null }, ctx.user.id);
         await ctx.reply({ content: vi.config.logChannelCleared, ephemeral: true });
         return;
       }
-      await updateGuildConfig({ logChannelId: channel.id });
+      await updateGuildConfig({ logChannelId: channel.id }, ctx.user.id);
       await ctx.reply({ content: vi.config.logChannelUpdated(channel.id), ephemeral: true });
       return;
     }
@@ -167,11 +167,11 @@ export const configCommand = defineCommand({
     if (sub === 'thiendao') {
       const channel = ctx.options.getChannel('channel', false);
       if (!channel) {
-        await updateGuildConfig({ levelUpChannelId: null });
+        await updateGuildConfig({ levelUpChannelId: null }, ctx.user.id);
         await ctx.reply({ content: vi.config.levelUpChannelCleared, ephemeral: true });
         return;
       }
-      await updateGuildConfig({ levelUpChannelId: channel.id });
+      await updateGuildConfig({ levelUpChannelId: channel.id }, ctx.user.id);
       await ctx.reply({ content: vi.config.levelUpChannelUpdated(channel.id), ephemeral: true });
       return;
     }
@@ -183,7 +183,7 @@ export const configCommand = defineCommand({
         await ctx.reply({ content: vi.config.invalidRange, ephemeral: true });
         return;
       }
-      await updateGuildConfig({ currencyName: name, currencyEmoji: emoji });
+      await updateGuildConfig({ currencyName: name, currencyEmoji: emoji }, ctx.user.id);
       await ctx.reply({ content: vi.config.currencyUpdated(emoji, name), ephemeral: true });
       return;
     }
@@ -212,11 +212,15 @@ export const configCommand = defineCommand({
         return;
       }
 
-      await updateGuildConfig({ [def.key]: parsed.value } as Partial<
-        Omit<GuildConfig, 'id' | 'updatedAt'>
-      >);
+      await updateGuildConfig(
+        { [def.key]: parsed.value } as Partial<Omit<GuildConfig, 'id' | 'updatedAt'>>,
+        ctx.user.id,
+      );
       await ctx.reply({
-        content: vi.config.settingUpdated(`${def.label} (${String(def.key)})`, String(parsed.value)),
+        content: vi.config.settingUpdated(
+          `${def.label} (${String(def.key)})`,
+          String(parsed.value),
+        ),
         ephemeral: true,
       });
     }

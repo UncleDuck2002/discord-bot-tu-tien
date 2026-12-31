@@ -1,5 +1,5 @@
 import type { CommandDef } from './command.js';
-import { getGuildConfig, invalidateConfigCache } from '../db/configService.js';
+import { recordConfig, getGuildConfig, invalidateConfigCache } from '../db/configService.js';
 import { prisma } from '../db/prisma.js';
 import { UserError } from './errors.js';
 
@@ -27,7 +27,11 @@ export async function disabledMessage(cmd: CommandDef) {
   return null;
 }
 
-export async function setCommandsEnabled(commands: readonly CommandDef[], enabled: boolean) {
+export async function setCommandsEnabled(
+  commands: readonly CommandDef[],
+  enabled: boolean,
+  actor?: string,
+) {
   if (!commands.length || !commands.every(manageable))
     throw new UserError('Không thể thay đổi lệnh quản trị.');
   try {
@@ -41,8 +45,13 @@ export async function setCommandsEnabled(commands: readonly CommandDef[], enable
         else names.add(cmd.name);
       }
       const next = JSON.stringify([...names].sort());
-      if (next !== cfg.disabledCommands)
-        await tx.guildConfig.update({ where: { id: 1 }, data: { disabledCommands: next } });
+      if (next !== cfg.disabledCommands) {
+        const updated = await tx.guildConfig.update({
+          where: { id: 1 },
+          data: { disabledCommands: next },
+        });
+        if (actor) await recordConfig(tx, actor, cfg, updated);
+      }
     });
   } finally {
     invalidateConfigCache();
