@@ -78,7 +78,8 @@ export const tables = {
       "guessNumberReward",
       "backupRetention",
       "lastBackupAt",
-      "updatedAt"
+      "updatedAt",
+      "disabledCommands"
     ]
   },
   "AdminRole": {

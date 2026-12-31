@@ -15,6 +15,7 @@ import {
 } from '../../core/command.js';
 import { isBotAdmin, isBotOwner } from '../../core/permissions.js';
 import { commandRegistry } from '../../core/registry.js';
+import { disabledCommands, manageable } from '../../core/commandState.js';
 import { getGuildConfig } from '../../db/configService.js';
 import { vi } from '../../i18n/vi.js';
 import { formatTimestamp } from '../../utils/time.js';
@@ -210,8 +211,14 @@ async function renderHelpOverview(
   isOwner: boolean,
   isAdmin: boolean,
 ): Promise<void> {
-  const all = commandRegistry.all();
-  const { embed: overviewEmbed, visibleCategories } = buildHelpOverviewEmbed(
+  const visible = async () => {
+    const all = commandRegistry.all();
+    if (scope === 'admin') return all;
+    const off = await disabledCommands();
+    return all.filter(c => !manageable(c) || !off.has(c.name));
+  };
+  let all = await visible();
+  let { embed: overviewEmbed, visibleCategories } = buildHelpOverviewEmbed(
     all,
     prefix,
     isOwner,
@@ -265,16 +272,18 @@ async function renderHelpOverview(
       return;
     }
     const chosen = i.values[0];
-    if (chosen === 'overview') {
+    all = await visible();
+    ({embed:overviewEmbed,visibleCategories}=buildHelpOverviewEmbed(all,prefix,isOwner,isAdmin,scope));
+    if (chosen === 'overview' || !visibleCategories.includes(chosen as CommandCategory)) {
       lastEmbed = overviewEmbed;
-    } else if (visibleCategories.includes(chosen as CommandCategory)) {
+    } else {
       lastEmbed = buildHelpCategoryEmbed(all, chosen as CommandCategory, prefix, isOwner, isAdmin);
     }
-    await i.update({ embeds: [lastEmbed], components: [makeMenu(false)] });
+    await i.update({ embeds: [lastEmbed], components: visibleCategories.length ? [makeMenu(false)] : [] });
   });
 
   collector.on('end', async () => {
-    await msg.edit({ embeds: [lastEmbed], components: [makeMenu(true)] }).catch(() => undefined);
+    await msg.edit({ embeds: [lastEmbed], components: visibleCategories.length ? [makeMenu(true)] : [] }).catch(() => undefined);
   });
 }
 
@@ -300,7 +309,8 @@ export const helpCommand = defineCommand({
 
     if (target) {
       const cmd = commandRegistry.get(target);
-      if (!cmd || (cmd.ownerOnly && !isOwner) || (cmd.adminOnly && !isAdmin)) {
+      if (!cmd || (cmd.ownerOnly && !isOwner) || (cmd.adminOnly && !isAdmin) ||
+        (manageable(cmd) && (await disabledCommands()).has(cmd.name))) {
         await ctx.reply({ content: vi.utility.helpCommandNotFound(target), ephemeral: true });
         return;
       }

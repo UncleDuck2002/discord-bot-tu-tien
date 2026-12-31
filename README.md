@@ -113,6 +113,14 @@ docker compose logs -f
 ```
 > Dữ liệu SQLite, bản sao lưu và log được mount ra thư mục `./data` và `./logs` trên host để không mất dữ liệu khi rebuild container. `Dockerfile` đã cài sẵn `fonts-noto-core` để render thẻ tu vi tiếng Việt chuẩn trên Linux.
 
+## Bật và tắt lệnh
+
+Chủ bot hoặc admin dùng `/quanlylenh` trong server. Với `!quanlylenh`, bấm **Mở bảng quản lý lệnh** để xem riêng. Chọn nhóm, chọn một lệnh hoặc **Cả nhóm**, kiểm tra phạm vi rồi bấm **Bật** hoặc **Tắt**. Nút **Làm mới** cập nhật trạng thái sau thao tác của admin khác.
+
+Trạng thái áp dụng cho lệnh chính và mọi lệnh con, cả slash, prefix và bí danh trong server và DM. Lệnh đã tắt bị ẩn trong `/help` và bị chặn khi gọi, nhưng vẫn có thể hiện trong gợi ý slash của Discord. Lệnh quản trị luôn hoạt động. Phiên đã mở, tác vụ định kỳ và XP tự động vẫn tiếp tục. Lệnh mới mặc định bật.
+
+Với D1 đã có dữ liệu, làm theo [hướng dẫn cập nhật Worker](worker/README.md#cập-nhật-bảng-quản-lý-lệnh) trước khi lưu trạng thái.
+
 ## Xem cài đặt server
 
 Chủ bot và thành viên có role quản trị bot dùng `/config view` để mở bảng riêng. Với `!config view` (thay `!` bằng tiền tố hiện tại), bấm **Xem cài đặt** trong kênh. Bot kiểm tra lại quyền khi mở bảng và mỗi lần đổi nhóm. Lệnh chỉ dùng trong server.

@@ -1,5 +1,6 @@
 import type { CommandContext, CommandDef } from './command.js';
 import { CooldownManager } from './cooldowns.js';
+import { disabledMessage } from './commandState.js';
 import { isUserError } from './errors.js';
 import { reportCriticalError } from './errorReporter.js';
 import { isBotAdmin, isBotOwner } from './permissions.js';
@@ -33,6 +34,12 @@ export async function dispatchCommand(cmd: CommandDef, ctx: CommandContext): Pro
         await ctx.reply({ content: vi.common.adminOnly, ephemeral: true });
         return;
       }
+    }
+
+    const disabled = await disabledMessage(cmd);
+    if (disabled) {
+      await ctx.reply({ content: disabled, ephemeral: true });
+      return;
     }
 
     // Per-command per-user cooldown (admins/owners still respect game cooldowns, but skip utility ones).

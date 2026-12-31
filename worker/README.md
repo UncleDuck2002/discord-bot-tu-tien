@@ -43,6 +43,26 @@ npx.cmd cf deploy --secrets-file .env.secret
 Set-Location ..
 ```
 
+## Cập nhật bảng quản lý lệnh
+
+Migration `0003_disabled_commands.sql` thêm cột `GuildConfig.disabledCommands` chứa danh sách tên lệnh tắt, mặc định `[]`. Không xóa dữ liệu. Dừng bot và lưu mốc Time Travel của D1 trước khi cập nhật. Chỉ tiếp tục nếu đúng database và danh sách migration đang chờ đúng như dự kiến. Từ thư mục gốc chạy trong PowerShell với cấu hình Worker hiện có.
+
+```powershell
+Push-Location worker
+try {
+  $db = node --env-file=.env.d1 -p "process.env.D1_DATABASE_ID"
+  if ($LASTEXITCODE -ne 0 -or $db -notmatch '^[0-9a-fA-F-]{36}$') { throw 'Kiểm tra D1_DATABASE_ID' }
+  npx.cmd cf d1 migrations apply $db --dir migrations
+  if ($LASTEXITCODE -ne 0) { throw 'Migration thất bại' }
+  npx.cmd cf deploy --secrets-file .env.secret
+  if ($LASTEXITCODE -ne 0) { throw 'Deploy Worker thất bại' }
+} finally {
+  Pop-Location
+}
+```
+
+Khởi động lại bot, mở `/quanlylenh`, thử tắt rồi bật lại `/ping`. Nếu cần quay lại, dùng bản bot và Worker trước đó, giữ nguyên cột bổ sung. Bản cũ bỏ qua danh sách tắt. Chỉ khôi phục D1 từ mốc Time Travel nếu dữ liệu cần phục hồi vì thao tác này cũng hoàn tác các thay đổi khác sau mốc đó.
+
 ## Chuyển bot sang D1
 
 Dừng bot cũ sau khi các phiên chơi kết thúc. Giữ nguyên file SQLite cũ. Thêm hoặc sửa các biến trong .env ở gốc dự án, giữ nguyên token Discord và ID đã có.

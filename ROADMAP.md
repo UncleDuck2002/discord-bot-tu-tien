@@ -4,19 +4,9 @@
 
 Giữ các hoạt động thường ngày dễ tiếp cận. Dùng chủ đề tu tiên để thể hiện tiến độ, danh hiệu và phần thưởng. Ưu tiên công cụ giúp quản trị viên tự điều chỉnh bot mà không cần sửa mã.
 
-### Yêu cầu tiếp theo · Panel bật/tắt lệnh
+### Bảng bật/tắt lệnh
 
-Yêu cầu cuối từ Antigravity còn chờ triển khai. Mục tiêu là cho quản trị viên điều khiển lệnh từ Discord. Cần thống nhất các điểm sau khi bắt đầu thiết kế.
-
-| Quyết định còn mở | Lựa chọn cần cân nhắc |
-| --- | --- |
-| Đơn vị bật/tắt | Lệnh chính, lệnh con hoặc cả danh mục |
-| Phạm vi | Toàn server, theo kênh hoặc role, xử lý lệnh DM |
-| Khi lệnh bị tắt | Ẩn trong trợ giúp hay hiển thị kèm trạng thái, cách phản hồi khi gọi |
-| Phục hồi | Ai được mở lại lệnh, cách bảo vệ quyền truy cập panel |
-| Phiên đang chạy | Hoàn tất hay dừng phiên, xử lý cược và phần thưởng đang chờ |
-
-Đề xuất kiểm thử cả slash và prefix, lưu trạng thái qua restart và xác minh quyền tại từng nút. Đây là tiêu chí đề xuất, chưa có quyết định về giao diện hay tên lệnh.
+Chủ bot và admin dùng [`/quanlylenh`](README.md#bật-và-tắt-lệnh) để bật/tắt từng lệnh thành viên hoặc toàn bộ danh mục trong server và DM. Ẩn lệnh tắt trong trợ giúp, giữ lệnh quản trị và các phiên đã mở. Trạng thái lưu trong cấu hình server.
 
 ## Sau khi có phản hồi từ thành viên
 

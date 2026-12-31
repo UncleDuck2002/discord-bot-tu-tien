@@ -7,6 +7,7 @@ import { dispatchCommand } from '../core/dispatcher.js';
 import { fetchAllowedGuildMember, isAllowedGuild } from '../core/guildGuard.js';
 import { parsePrefixCommandArgs } from '../core/prefixParser.js';
 import { commandRegistry } from '../core/registry.js';
+import { disabledMessage } from '../core/commandState.js';
 import { getGuildConfig } from '../db/configService.js';
 import { vi } from '../i18n/vi.js';
 import { logger } from '../logger.js';
@@ -89,6 +90,12 @@ export function registerMessageCreateEvent(client: Client): void {
       }
     }
 
+    // Check before parsing so disabled aliases don't return usage or resolve users.
+    const disabled = await disabledMessage(cmd);
+    if (disabled) {
+      await message.reply(disabled);
+      return;
+    }
     const parsed = parsePrefixCommandArgs(rawArgs, cmd.options, cmd.subcommands);
     if (parsed.errors.length > 0) {
       const err = parsed.errors[0]!;

@@ -10,8 +10,9 @@ Dấu chọn thể hiện kết quả đã xác minh. Các mục mở không t�
 
 ## Yêu cầu còn mở
 
-- [ ] Chốt phạm vi [panel bật/tắt lệnh](ROADMAP.md) với chủ dự án.
-- [ ] Sau khi chốt, xây dựng panel và kiểm thử quyền, lưu trạng thái, hành vi lệnh bị tắt và đường khôi phục.
+- [x] Chốt phạm vi [panel bật/tắt lệnh](ROADMAP.md) với chủ dự án.
+- [x] Xây dựng panel và kiểm thử quyền, lưu trạng thái, hành vi lệnh bị tắt và đường khôi phục trên dữ liệu giả.
+- [ ] Áp dụng migration D1 0003, deploy Worker và xác minh bật/tắt trên Discord sau khi khởi động lại bot.
 
 ## Thiết lập nội dung do quản trị viên quyết định
 

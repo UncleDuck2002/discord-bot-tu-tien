@@ -4,6 +4,7 @@ import { commandRegistry } from './core/registry.js';
 import { scheduler } from './core/scheduler.js';
 import { runScheduledBackupIfDue } from './db/backupService.js';
 import { adminCommand } from './modules/admin/adminCommand.js';
+import { commandPanelCommand, registerCommandPanel } from './modules/admin/commandPanel.js';
 import { backupCommand } from './modules/admin/backupCommand.js';
 import { registerConfigViewComponents } from './modules/config/configView.js';
 import { configCommand } from './modules/config/configCommand.js';
@@ -75,12 +76,14 @@ export function registerCommands(): void {
     tyThiCommand,
     bangRoleCommand,
     configCommand,
+    commandPanelCommand,
     adminCommand,
     backupCommand,
   ]);
 }
 
 export function registerComponents(): void {
+  registerCommandPanel();
   registerConfigViewComponents();
   registerPollComponents();
   registerBreakthroughComponents();

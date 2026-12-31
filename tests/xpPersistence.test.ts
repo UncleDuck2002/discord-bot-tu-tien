@@ -18,6 +18,8 @@ import {
 } from '../src/modules/cultivation/commands/breakthroughCommand.js';
 import { invalidateLadderCache } from '../src/modules/cultivation/cultivationService.js';
 import { updateGuildConfig } from '../src/db/configService.js';
+import { disabledCommands, setCommandsEnabled } from '../src/core/commandState.js';
+import { helpCommand, pingCommand } from '../src/modules/utility/utilityCommands.js';
 vi.mock('../src/logger.js', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
@@ -80,6 +82,19 @@ afterAll(async () => {
 
 const chat = { id: 'message', applyModifiers: true };
 const voice = { id: 'voice', applyModifiers: true };
+
+it('persists independent command edits and restores a group in a single update', async () => {
+  expect(await disabledCommands()).toEqual(new Set());
+  await Promise.all([
+    setCommandsEnabled([helpCommand], false),
+    setCommandsEnabled([pingCommand], false),
+  ]);
+  expect(await disabledCommands()).toEqual(new Set(['help', 'ping']));
+  const saved = await prisma.guildConfig.findUniqueOrThrow({ where: { id: 1 } });
+  expect(JSON.parse(saved.disabledCommands)).toEqual(['help', 'ping']);
+  await setCommandsEnabled([helpCommand, pingCommand], true);
+  expect(await disabledCommands()).toEqual(new Set());
+});
 
 it('keeps both XP grants and rewards a crossed stage once', async () => {
   const userId = 'concurrent';

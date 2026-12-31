@@ -106,6 +106,7 @@ model GuildConfig {
   lastBackupAt                DateTime?
 
   updatedAt                   DateTime  @updatedAt
+  disabledCommands            String    @default("[]") // JSON array of canonical member command names
 }
 
 /// Roles granted bot-admin privileges (managed solely by OWNER_ID).

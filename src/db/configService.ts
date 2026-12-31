@@ -1,18 +1,23 @@
 import type { GuildConfig } from '@prisma/client';
 import { prisma } from './prisma.js';
 
-let cachedConfig: GuildConfig | null = null;
+let cachedConfig: Promise<GuildConfig> | null = null;
 
 export async function getGuildConfig(): Promise<GuildConfig> {
-  if (cachedConfig) return cachedConfig;
-  const existing = await prisma.guildConfig.findUnique({ where: { id: 1 } });
-  if (existing) {
-    cachedConfig = existing;
-    return existing;
+  // An in-flight read must not repopulate the cache after a panel write.
+  if (!cachedConfig) {
+    const pending = readConfig();
+    cachedConfig = pending;
+    pending.catch(() => {
+      if (cachedConfig === pending) invalidateConfigCache();
+    });
   }
-  const created = await prisma.guildConfig.create({ data: { id: 1 } });
-  cachedConfig = created;
-  return created;
+  return cachedConfig;
+}
+
+async function readConfig(): Promise<GuildConfig> {
+  const existing = await prisma.guildConfig.findUnique({ where: { id: 1 } });
+  return existing ?? prisma.guildConfig.create({ data: { id: 1 } });
 }
 
 export async function updateGuildConfig(
@@ -23,7 +28,7 @@ export async function updateGuildConfig(
     create: { id: 1, ...data },
     update: data,
   });
-  cachedConfig = updated;
+  cachedConfig = Promise.resolve(updated);
   return updated;
 }
 
