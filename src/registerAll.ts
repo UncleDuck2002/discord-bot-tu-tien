@@ -5,6 +5,7 @@ import { scheduler } from './core/scheduler.js';
 import { runScheduledBackupIfDue } from './db/backupService.js';
 import { adminCommand } from './modules/admin/adminCommand.js';
 import { backupCommand } from './modules/admin/backupCommand.js';
+import { registerConfigViewComponents } from './modules/config/configView.js';
 import { configCommand } from './modules/config/configCommand.js';
 import {
   dotPhaCommand,
@@ -80,6 +81,7 @@ export function registerCommands(): void {
 }
 
 export function registerComponents(): void {
+  registerConfigViewComponents();
   registerPollComponents();
   registerBreakthroughComponents();
   registerRealmPanelComponents();

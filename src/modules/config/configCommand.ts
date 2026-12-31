@@ -1,9 +1,9 @@
-import { ChannelType, EmbedBuilder } from 'discord.js';
+import { ChannelType } from 'discord.js';
 import type { GuildConfig } from '@prisma/client';
 import { defineCommand } from '../../core/command.js';
-import { getGuildConfig, updateGuildConfig } from '../../db/configService.js';
+import { updateGuildConfig } from '../../db/configService.js';
 import { vi } from '../../i18n/vi.js';
-import { formatNumber } from '../../utils/format.js';
+import { showConfig } from './configView.js';
 import {
   DOTPHA_CONFIG_KEYS,
   ECONOMY_CONFIG_KEYS,
@@ -19,7 +19,7 @@ export const configCommand = defineCommand({
   subcommands: [
     {
       name: 'view',
-      description: 'Xem toàn bộ cấu hình hiện tại',
+      description: 'Xem riêng cài đặt server theo nhóm',
     },
     {
       name: 'prefix',
@@ -137,80 +137,7 @@ export const configCommand = defineCommand({
     const sub = ctx.options.getSubcommand(true);
 
     if (sub === 'view') {
-      const cfg = await getGuildConfig();
-      const embed = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle(vi.config.title)
-        .addFields(
-          {
-            name: vi.config.fields.general,
-            value: [
-              `Prefix: \`${cfg.prefix}\``,
-              `Kênh log lỗi: ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : vi.common.none}`,
-              `Kênh Thiên Đạo: ${cfg.levelUpChannelId ? `<#${cfg.levelUpChannelId}>` : 'Kênh vừa chat'}`,
-              `Múi giờ: \`${cfg.timezone}\``,
-            ].join('\n'),
-            inline: true,
-          },
-          {
-            name: vi.config.fields.currency,
-            value: `${cfg.currencyEmoji} **${cfg.currencyName}**`,
-            inline: true,
-          },
-          {
-            name: vi.config.fields.leveling,
-            value: [
-              `Bật tu vi: ${cfg.xpEnabled ? vi.common.yes : vi.common.no}`,
-              `Chat: **${cfg.messageXpMin}–${cfg.messageXpMax}** / ${cfg.messageXpCooldown}s`,
-              `Voice: **${cfg.voiceXpPerMinute}**/phút (${cfg.voiceXpEnabled ? 'bật' : 'tắt'}, tính mute: ${cfg.voiceCountMuted ? 'có' : 'không'})`,
-              `Kết hợp hệ số: **${cfg.xpMultiplierMode === 'stack' ? 'Cộng dồn' : 'Cao nhất'}**`,
-              `Thưởng lên tiểu cảnh: **${formatNumber(cfg.stageUpMoneyReward)}** × cấp`,
-              `Bế quan: **${formatNumber(cfg.seclusionXpPerHour)}**/giờ (${cfg.seclusionMinHours}–${cfg.seclusionMaxHours}h, giữ khi thoát sớm: ${Math.round(cfg.seclusionEarlyExitRatio * 100)}%)`,
-            ].join('\n'),
-            inline: false,
-          },
-          {
-            name: 'Đột phá & Thiên kiếp & Hộ pháp',
-            value: [
-              `Thưởng đột phá: **${formatNumber(cfg.breakthroughMoneyReward)}** × thứ tự (×${cfg.tribulationRewardMultiplier} nếu độ kiếp)`,
-              `Mất tu vi khi bại: ${Math.round(cfg.breakthroughFailXpLossMin * 100)}–${Math.round(cfg.breakthroughFailXpLossMax * 100)}% • Dưỡng thương: ${cfg.injuryCooldownSec}s`,
-              `Cộng tỉ lệ bại: +${Math.round(cfg.pityStep * 100)}% (trần +${Math.round(cfg.pityMax * 100)}%) • Nặng: ${Math.round(cfg.severeFailChance * 100)}%`,
-              `Biến cố: ${Math.round(cfg.randomEventChance * 100)}% • Thiên kiếp ngẫu nhiên: ${Math.round(cfg.randomTribulationChance * 100)}% (cơ bản/đạo: ${Math.round(cfg.tribulationBoltBaseRate * 100)}%)`,
-              `Hộ pháp: chờ ${cfg.protectorWindowSec}s, tối đa ${cfg.protectorMaxCount}, +${Math.round(cfg.protectorBonusMin * 100)}–${Math.round(cfg.protectorBonusMax * 100)}% (×${cfg.protectorHigherRealmFactor} nếu ≥ cảnh giới), thưởng ${cfg.protectorXpReward} tu vi, cooldown ${cfg.protectorCooldownSec}s`,
-            ].join('\n'),
-            inline: false,
-          },
-          {
-            name: vi.config.fields.economy,
-            value: [
-              `Điểm danh: ${formatNumber(cfg.dailyBaseAmount)} (+${formatNumber(cfg.dailyStreakBonus)}/streak, tối đa ${cfg.dailyStreakMax})`,
-              `Tuần: ${formatNumber(cfg.weeklyBaseAmount)} (+${formatNumber(cfg.weeklyStreakBonus)}/streak, tối đa ${cfg.weeklyStreakMax})`,
-              `Nhiệm vụ: ${formatNumber(cfg.workMinAmount)}–${formatNumber(cfg.workMaxAmount)} (${cfg.workCooldownSec}s)`,
-            ].join('\n'),
-            inline: true,
-          },
-          {
-            name: vi.config.fields.rob,
-            value: [
-              `Tỉ lệ: **${Math.round(cfg.robSuccessRate * 100)}%** (±${Math.round(cfg.robRealmStep * 100)}%/bậc cảnh giới)`,
-              `Cướp: ${Math.round(cfg.robStealMinPct * 100)}–${Math.round(cfg.robStealMaxPct * 100)}% • Phạt: ${Math.round(cfg.robFailPenaltyMinPct * 100)}–${Math.round(cfg.robFailPenaltyMaxPct * 100)}%`,
-              `Ví nạn nhân ≥ ${formatNumber(cfg.robMinTargetWallet)} • Bế quan: ×${cfg.robSecludedMultiplier}`,
-              `Cooldown: ${cfg.robCooldownSec}s`,
-            ].join('\n'),
-            inline: true,
-          },
-          {
-            name: vi.config.fields.games,
-            value: [
-              `Cược: **${formatNumber(cfg.betMin)}–${formatNumber(cfg.betMax)}**`,
-              `Thưởng vấn đạo: **${formatNumber(cfg.triviaReward)}** • Đoán số: **${formatNumber(cfg.guessNumberReward)}**`,
-            ].join('\n'),
-            inline: false,
-          },
-        )
-        .setTimestamp();
-
-      await ctx.reply({ embeds: [embed], ephemeral: true });
+      await showConfig(ctx);
       return;
     }
 

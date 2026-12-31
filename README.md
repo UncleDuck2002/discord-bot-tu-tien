@@ -113,6 +113,12 @@ docker compose logs -f
 ```
 > Dữ liệu SQLite, bản sao lưu và log được mount ra thư mục `./data` và `./logs` trên host để không mất dữ liệu khi rebuild container. `Dockerfile` đã cài sẵn `fonts-noto-core` để render thẻ tu vi tiếng Việt chuẩn trên Linux.
 
+## Xem cài đặt server
+
+Chủ bot và thành viên có role quản trị bot dùng `/config view` để mở bảng riêng. Với `!config view` (thay `!` bằng tiền tố hiện tại), bấm **Xem cài đặt** trong kênh. Bot kiểm tra lại quyền khi mở bảng và mỗi lần đổi nhóm. Lệnh chỉ dùng trong server.
+
+Menu gồm cài đặt chung và phân quyền, kênh và thông báo, tu vi, đột phá, kinh tế và mini-game. Bảng chỉ dùng để xem. Mỗi danh sách role quản trị, loại trừ hoặc hệ số XP hiển thị tối đa 20 mục và số mục còn lại.
+
 ## Thiết lập lần đầu trong server (dành cho `OWNER_ID`)
 1. Cấp role quản trị bot (nếu có): `/admin role-add role:@QuanTri`
 2. Đặt kênh log lỗi & kênh Thiên Đạo: `/config logchannel`, `/config thiendao`
