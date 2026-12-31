@@ -358,5 +358,25 @@ export const tables = {
       "commands",
       "channels"
     ]
+  },
+  "MemberJob": {
+    "pk": "id",
+    "columns": [
+      "id",
+      "actor",
+      "target",
+      "payload",
+      "stamp",
+      "status",
+      "result"
+    ]
+  },
+  "PurchasedRole": {
+    "pk": "id",
+    "columns": [
+      "id",
+      "userId",
+      "roleId"
+    ]
   }
 };

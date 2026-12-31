@@ -294,10 +294,13 @@ async function saveRoleExpiry(
   key: { userId: string; roleId: string },
   expiresAt: Date | null,
 ) {
+  const id = key.userId + ':' + key.roleId;
   if (!expiresAt) {
+    await tx.purchasedRole.upsert({ where: { id }, create: { id, ...key }, update: {} });
     await tx.timedRole.deleteMany({ where: key });
     return;
   }
+  await tx.purchasedRole.deleteMany({ where: { id } });
   await tx.timedRole.upsert({
     where: { userId_roleId: key },
     create: { ...key, expiresAt },

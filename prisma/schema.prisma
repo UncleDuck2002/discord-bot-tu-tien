@@ -422,3 +422,22 @@ model DashboardStatus {
   commands String
   channels String @default("[]")
 }
+
+model MemberJob {
+  id      String @id
+  actor   String
+  target  String
+  payload String
+  stamp   Float
+  status  String @default("pending")
+  result  String @default("")
+
+  @@index([status, stamp])
+}
+
+model PurchasedRole {
+  id String @id
+  userId String
+  roleId String
+  @@index([userId])
+}

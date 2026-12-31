@@ -9,7 +9,7 @@ const backend = process.env.DB_BACKEND ?? 'sqlite';
 if (!['sqlite', 'd1'].includes(backend)) throw Error('Expected DB_BACKEND=sqlite or d1');
 export const usingD1 = backend === 'd1';
 if (!usingD1) fs.mkdirSync(path.resolve(process.cwd(), 'data'), { recursive: true });
-function workerSecret(): string {
+export function workerSecret(): string {
   if (process.env.D1_WORKER_SECRET) return process.env.D1_WORKER_SECRET;
   const file = path.resolve('worker', '.env.secret');
   if (!fs.existsSync(file)) throw Error('Missing D1_WORKER_SECRET or worker/.env.secret');

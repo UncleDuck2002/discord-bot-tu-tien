@@ -8,6 +8,8 @@ state = dict(user=dict(username='admin'), config=dict(prefix='!', updatedAt=1,
     currencyName='Linh thạch', disabledCommands='[]'),
     status=dict(stamp=int(time.time()*1000), commands='[{"name":"ping","description":"Kiểm tra"}]', applied='1'),
     stats=dict(members=125, coins=2048), recent=[])
+person=dict(id='10000000000000000',name='Minh Anh',username='minhanh',avatar='data:,',bot=False,joined=1800000000000,created=1700000000000,roles=[],level=17)
+detail=dict(profile=person,owner=True,c=dict(level=17,updatedAt=1),w=None,roles=[],items=[],shop=[],effects=[],transactions=[],cfg={},realm='Thử nghiệm',floor=0,next=100)
 writes = []
 
 def mock(route):
@@ -15,8 +17,11 @@ def mock(route):
     if url == 'api/save':
         writes.append(route.request.post_data_json)
         route.fulfill(json=dict(changed=True))
+    elif url=='api/member' and route.request.method=='POST':
+        writes.append(route.request.post_data_json)
+        route.fulfill(json=dict(job='test'))
     elif url.startswith('api/'):
-        route.fulfill(json={'api/state':state, 'api/member':dict(level=17)}.get(url, []))
+        route.fulfill(json={'api/state':state, 'api/members':dict(total=1,rows=[person]), 'api/member':detail}.get(url, []))
     elif url.startswith('assets/') or not url:
         route.fulfill(path=dist / (url or 'index.html'))
     else:
@@ -36,9 +41,16 @@ with sync_playwright() as p:
             page.get_by_role('heading',name=tab,exact=True).wait_for()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), tab
             if tab=='Thành viên':
-                page.get_by_placeholder('Discord ID').fill('10000000000000000')
-                page.get_by_text('Tra cứu',exact=True).click()
-                page.get_by_text('17',exact=True).wait_for()
+                page.get_by_text('Minh Anh',exact=True).click()
+                page.get_by_text('Reset dữ liệu cá nhân',exact=True).wait_for()
+                for label in ['Tu luyện','Túi đồ','Role Discord','Kinh tế']:
+                    page.locator('.details footer').get_by_text(label,exact=True).click()
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), label
+                page.locator('input[name=amount]').fill('3')
+                page.get_by_text('Lưu thay đổi',exact=True).click()
+                page.get_by_text('Đã gửi yêu cầu.',exact=False).wait_for()
+                page.locator('a.back').click()
+                page.get_by_text('Minh Anh',exact=True).wait_for()
             if tab=='Cấu hình':
                 page.locator('#prefix').fill('?')
                 page.get_by_text('Lưu',exact=True).first.click()
@@ -47,5 +59,5 @@ with sync_playwright() as p:
         page.get_by_text('Chưa có thay đổi.').wait_for()
         page.close()
     browser.close()
-assert [x['key'] for x in writes]==['prefix','disabledCommands']*2
+assert [x.get('key', x.get('kind')) for x in writes]==['wallet','prefix','disabledCommands']*2
 print('OK desktop + mobile')

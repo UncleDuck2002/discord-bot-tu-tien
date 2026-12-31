@@ -140,11 +140,42 @@ export default {
     const db = env.DB;
     try {
       const body = (await request.json()) as {
+        directory?: { rows: unknown[]; remove: string[]; catalog?: string; keep?: string[] };
         read?: Read;
         changes?: Change[];
         version?: number;
         id?: string;
       };
+      if (body.directory) {
+        const { rows, remove, catalog, keep } = body.directory;
+        const writes = [
+          db
+            .prepare(
+              "INSERT OR REPLACE INTO MemberDirectory(id,profile,search) SELECT json_extract(value,'$.id'),json_extract(value,'$.profile'),json_extract(value,'$.search') FROM json_each(?)",
+            )
+            .bind(JSON.stringify(rows)),
+        ];
+        if (remove.length)
+          writes.push(
+            db
+              .prepare('DELETE FROM MemberDirectory WHERE id IN (SELECT value FROM json_each(?))')
+              .bind(JSON.stringify(remove)),
+          );
+        if (keep)
+          writes.push(
+            db
+              .prepare(
+                'DELETE FROM MemberDirectory WHERE id NOT IN (SELECT value FROM json_each(?))',
+              )
+              .bind(JSON.stringify(keep)),
+          );
+        if (catalog)
+          writes.push(
+            db.prepare('INSERT OR REPLACE INTO DirectoryRoles VALUES (1,?)').bind(catalog),
+          );
+        await db.batch(writes);
+        return Response.json({ ok: true });
+      }
       if (body.changes) {
         if (!body.id || !Number.isSafeInteger(body.version) || !body.changes.length)
           throw new Invalid();

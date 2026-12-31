@@ -1,3 +1,4 @@
+import { memberApi } from './memberApi.js';
 import type { D1Database } from '@cloudflare/workers-types';
 import { fields, parse } from './fields.js';
 type Env = {
@@ -134,24 +135,11 @@ async function handle(req: Request, env: Env) {
     bytes.slice(12),
   );
   const user = await authorize(env, new TextDecoder().decode(plain));
+  if (['/api/member', '/api/members', '/api/member-job'].includes(path))
+    return memberApi(req, db, user.id, user.id === env.OWNER_ID);
   if (path === '/api/save' && req.method === 'POST')
     return save(db, user.id, (await req.json()) as Edit);
   if (req.method !== 'GET') fail(405, 'Sai phương thức.');
-  if (path === '/api/member') {
-    const id = url.searchParams.get('id');
-    if (!id || !/^\d{17,20}$/.test(id)) fail(400, 'Nhập Discord ID gồm 17–20 chữ số.');
-    return Response.json(
-      await db
-        .prepare(
-          `SELECT u.userId,c.level,c.cultivationXp,c.voiceMinutes,w.wallet,w.bank,
- (SELECT r.name || ' · ' || s.name FROM RealmStage s JOIN Realm r ON r.id=s.realmId WHERE s.startLevel<=c.level ORDER BY s.startLevel DESC LIMIT 1) realm
- FROM (SELECT ? userId) u LEFT JOIN Cultivator c USING(userId) LEFT JOIN Wallet w USING(userId)
- WHERE c.userId IS NOT NULL OR w.userId IS NOT NULL`,
-        )
-        .bind(id)
-        .first(),
-    );
-  }
   if (path === '/api/history') {
     const q = url.searchParams;
     return Response.json(

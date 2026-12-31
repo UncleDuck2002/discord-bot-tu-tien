@@ -30,6 +30,9 @@ export function registerReadyEvent(client: Client): void {
 
     if (process.env.DB_BACKEND === 'd1') {
       const { syncDashboard } = await import('../db/dashboard.js');
+      const { startMemberService } = await import('../db/memberService.js');
+      const guild = readyClient.guilds.cache.get(env.GUILD_ID);
+      if (guild) startMemberService(guild);
       let running = false;
       const sync = async () => {
         if (running || !client.isReady()) return;

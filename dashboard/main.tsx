@@ -1,3 +1,5 @@
+import { Members } from './members.js';
+import { request } from './request.js';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import {
@@ -36,24 +38,6 @@ function display(v: unknown, k = '') {
     ? v.toLocaleString('vi-VN', { maximumFractionDigits: 10 })
     : String(v);
 }
-async function request(path: string, body?: object) {
-  const r = await fetch(
-    '/api/' + path,
-    body
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  if (!r.ok) {
-    if (r.status === 401 || r.status === 403)
-      throw new Error('Vui lòng đăng nhập bằng tài khoản quản trị Discord.');
-    throw new Error(await r.text());
-  }
-  return r.json();
-}
 function Logs({ rows }: { rows: Log[] }) {
   return (
     <section>
@@ -76,54 +60,6 @@ function Logs({ rows }: { rows: Log[] }) {
           </div>
         </article>
       ))}
-    </section>
-  );
-}
-function Members() {
-  const [result, set] = useState<Row | null>(),
-    [error, warn] = useState('');
-  return (
-    <section>
-      <h2>Tra cứu hồ sơ</h2>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          warn('');
-          set(undefined);
-          try {
-            set(await request('member?id=' + new FormData(e.currentTarget).get('id')));
-          } catch (e) {
-            warn((e as Error).message);
-          }
-        }}
-      >
-        <input
-          required
-          name="id"
-          aria-label="Discord ID"
-          placeholder="Discord ID"
-          pattern="[0-9]{17,20}"
-        />
-        <button>Tra cứu</button>
-      </form>
-      {error ||
-        (result === null
-          ? 'Không tìm thấy hồ sơ.'
-          : result &&
-            Object.entries({
-              userId: 'Discord ID',
-              level: 'Cấp',
-              realm: 'Cảnh giới',
-              cultivationXp: 'Tu vi',
-              voiceMinutes: 'Phút voice',
-              wallet: 'Ví',
-              bank: 'Ngân hàng',
-            }).map(([k, l]) => (
-              <article key={k}>
-                {l}
-                <b>{display(result[k])}</b>
-              </article>
-            )))}
     </section>
   );
 }
@@ -196,10 +132,24 @@ function Audit() {
     </>
   );
 }
+const routes = ['overview', 'members', 'config', 'commands', 'history'];
+function currentPage() {
+  return Math.max(0, routes.indexOf(location.hash.slice(1).split('/')[0]));
+}
 function App() {
+  const [route, navigate] = useState(location.hash);
+  useEffect(() => {
+    const update = () => {
+      navigate(location.hash);
+      go(currentPage());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
   const [s, set] = useState<State>(),
     [error, warn] = useState(''),
-    [page, go] = useState(0),
+    [page, go] = useState(currentPage),
     [group, choose] = useState('Chung'),
     [busy, lock] = useState(false),
     [search, find] = useState(''),
@@ -293,7 +243,7 @@ function App() {
                 key={name}
                 aria-current={page === i ? 'page' : undefined}
                 onClick={() => {
-                  go(i);
+                  location.hash = routes[i];
                   warn('');
                 }}
               >
@@ -363,12 +313,12 @@ function App() {
             </div>
             <header>
               <h2>Thay đổi gần đây</h2>
-              <button onClick={() => go(4)}>Xem tất cả</button>
+              <button onClick={() => (location.hash = 'history')}>Xem tất cả</button>
             </header>
             <Logs rows={s.recent} />
           </>
         )}
-        {page === 1 && <Members />}
+        {page === 1 && <Members id={route.split('/')[1]} refresh={refresh} />}
         {page === 2 && (
           <>
             <footer>

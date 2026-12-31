@@ -53,6 +53,12 @@ export async function simulateD1() {
       mf,
       requestCount: () => requests,
       binding,
+      directory: async (directory: unknown) =>
+        dispatch(endpoint, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + secret },
+          body: JSON.stringify({ directory }),
+        }),
       dropNextCommit: () => {
         drop = true;
       },
