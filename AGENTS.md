@@ -13,7 +13,8 @@ Trao đổi bằng tiếng Việt. Đọc [bối cảnh](PROJECT_CONTEXT.md) tr�
 ## Trao đổi trước khi triển khai
 
 - Với tính năng mới, tiếp nhận ý tưởng, phân tích mã hiện tại và dùng hộp thoại lựa chọn để chốt những quyết định còn mở. Gom các câu hỏi liên quan, nêu phương án đề xuất và cho phép người dùng tự nhập. Không hỏi lại điều đã thống nhất.
-- Tổng hợp thành bản thiết kế ngắn gồm hành vi, phạm vi, tác động dữ liệu và cách kiểm thử. Sau khi thống nhất mới triển khai, kiểm thử và commit theo quy trình trên. Trong lúc chờ, tiếp tục các việc độc lập như tái hiện lỗi trên dữ liệu giả.
+- Ngay khi hiển thị hộp thoại hỏi người dùng, dừng hoàn toàn việc suy nghĩ và làm việc, kể cả các việc độc lập. Chỉ tiếp tục sau khi người dùng trả lời xong và gửi phản hồi. Không tự tiếp tục khi hết thời gian chờ.
+- Tổng hợp thành bản thiết kế ngắn gồm hành vi, phạm vi, tác động dữ liệu và cách kiểm thử. Sau khi thống nhất mới triển khai, kiểm thử và commit theo quy trình trên.
 - Chủ động nhắc người dùng tăng mức suy luận trước phần việc cần phân tích sâu. Gợi ý Medium cho tính năng nhiều tệp, High cho đồng thời, giao dịch, migration hoặc dữ liệu thật. Giải thích ngắn lý do, để người dùng tự đổi và không coi việc đổi model là điều kiện bắt buộc.
 
 ## Dữ liệu và quyền riêng tư
