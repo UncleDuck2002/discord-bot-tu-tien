@@ -5,7 +5,7 @@ import json
 from playwright.sync_api import sync_playwright
 
 dist = Path(__file__).parent / 'dist'
-state = dict(user=dict(username='admin',owner=True), config=dict(prefix='!', updatedAt=1,
+state = dict(user=dict(username='admin',owner=True), config=dict(xpCurvePreset='lurkr', prefix='!', updatedAt=1,
     currencyName='Linh thạch', disabledCommands='[]'),
     status=dict(stamp=int(time.time()*1000), commands='[{"name":"ping","description":"Kiểm tra"}]', applied='1'),
     stats=dict(members=125, coins=2048), recent=[])
@@ -80,6 +80,22 @@ with sync_playwright() as p:
             page.locator('nav').get_by_text(tab, exact=True).click()
             page.get_by_role('heading',name=tab,exact=True).wait_for()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), tab
+            if tab=='Cấu hình':
+                page.get_by_role('button',name='Tu vi',exact=True).click()
+                editor = page.locator('.curve-editor')
+                editor.get_by_text('Tùy chỉnh',exact=True).click()
+                assert editor.locator('input').nth(1).input_value()=='-100'
+                editor.get_by_text('Tổng XP đạt cấp').click()
+                editor.get_by_text('Cấp 10 · 11.250 XP').wait_for()
+                editor.locator('input').first.fill('0')
+                assert editor.get_by_role('button',name='Lưu công thức').is_disabled()
+                editor.locator('input').first.fill('200')
+                assert editor.get_by_role('button',name='Lưu công thức').is_enabled()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                editor.get_by_role('button',name='Lưu công thức').click()
+                page.wait_for_function("!document.querySelector('.curve-save').disabled")
+                assert writes[-1]['value']=='custom:200,-100,50'
+                page.get_by_role('button',name='Chung',exact=True).click()
             if tab=='Thành viên':
                 colored = page.get_by_text('Minh Anh',exact=True)
                 assert colored.evaluate('el => getComputedStyle(el).color') == 'rgb(234, 180, 86)'
@@ -129,5 +145,5 @@ with sync_playwright() as p:
         assert imports[-1]['input']==[dict(id=sample['id'],xp='120')]
         page.close()
     browser.close()
-assert [x.get('key', x.get('kind')) for x in writes]==['wallet','prefix','disabledCommands']*2
+assert [x.get('key', x.get('kind')) for x in writes]==['wallet','xpCurvePreset','prefix','disabledCommands']*2
 print('OK desktop + mobile')

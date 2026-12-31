@@ -1,4 +1,4 @@
-import { resolveXpCurve, xpForSingleLevel, type XpCurve } from './xpCurve.js';
+import { totalXpForLevel, resolveXpCurve, xpForSingleLevel, type XpCurve } from './xpCurve.js';
 
 export interface RealmInput {
   id: number;
@@ -138,6 +138,7 @@ export function cumulativeXp(
   curve: XpCurve = resolveXpCurve(null),
 ): number {
   if (level <= 0) return 0;
+  if (!ladder.length) return totalXpForLevel(curve, level);
   let total = 0;
   for (let l = 1; l <= level; l++) {
     total += xpForLevel(l, ladder, curve);
@@ -194,7 +195,7 @@ export function resolveAdvance(
   const stageUps: number[] = [];
 
   if (ladder.length === 0) {
-    while (safeXp >= cumulativeXp(level + 1, ladder, curve)) {
+    while (stageUps.length < 100_000 && safeXp >= cumulativeXp(level + 1, ladder, curve)) {
       level++;
       stageUps.push(level);
     }
@@ -204,9 +205,10 @@ export function resolveAdvance(
   const stageStartLevels = new Set(ladder.map((s) => s.level));
   let bottlenecked = false;
 
+  let threshold = cumulativeXp(level, ladder, curve);
   // Guard against pathological ladders; a valid ladder has <= MAX_LEVEL stages.
   for (let guard = 0; guard < 100_000; guard++) {
-    const threshold = cumulativeXp(level + 1, ladder, curve);
+    threshold += xpForLevel(level + 1, ladder, curve);
     if (safeXp < threshold) break;
 
     const currentStep = findStepForLevel(level, ladder);

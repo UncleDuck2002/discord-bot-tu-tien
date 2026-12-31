@@ -1,3 +1,4 @@
+import { parseCustomCurve, XP_CURVE_PRESETS } from '../cultivation/xpCurve.js';
 import type { GuildConfig } from '@prisma/client';
 
 export type ConfigFieldType = 'int' | 'float' | 'bool' | 'enum';
@@ -20,7 +21,7 @@ export const TUVI_CONFIG_KEYS: readonly ConfigKeyDef[] = [
   { key: 'voiceXpPerMinute', label: 'Tu vi voice mỗi phút', type: 'int', min: 1, max: 1000 },
   { key: 'voiceCountMuted', label: 'Tính voice khi tắt mic/loa', type: 'bool' },
   { key: 'xpMultiplierMode', label: 'Chế độ kết hợp hệ số', type: 'enum', choices: ['highest', 'stack'] },
-  { key: 'xpCurvePreset', label: 'Đường cong tu vi (Lurkr/Amari/MEE6)', type: 'enum', choices: ['lurkr', 'amari', 'mee6'] },
+  { key: 'xpCurvePreset', label: 'Đường cong tu vi', type: 'enum', choices: Object.keys(XP_CURVE_PRESETS) },
   { key: 'bottleneckXpRate', label: 'Tốc độ nhận tu vi khi bình cảnh (0-1)', type: 'float', min: 0, max: 1 },
   { key: 'stageUpMoneyReward', label: 'Thưởng linh thạch lên tiểu cảnh (× cấp)', type: 'int', min: 0, max: 1000000 },
   { key: 'seclusionXpPerHour', label: 'Tu vi bế quan mỗi giờ', type: 'int', min: 1, max: 100000 },
@@ -95,6 +96,11 @@ export function parseConfigValue(def: ConfigKeyDef, raw: string): ParseConfigRes
   }
 
   if (def.type === 'enum') {
+    if (def.key === 'xpCurvePreset' && trimmed.startsWith('custom:')) {
+      const curve = parseCustomCurve(trimmed);
+      return curve ? { ok: true, value: 'custom:' + curve.join(',') }
+        : { ok: false, error: 'Dùng 2–5 hệ số nguyên, tối đa 7 chữ số, XP luôn dương. Ví dụ `custom:150,-100,50`.' };
+    }
     const match = def.choices?.find((c) => c.toLowerCase() === trimmed.toLowerCase());
     if (!match) {
       return { ok: false, error: `Giá trị phải là một trong: ${def.choices?.join(', ')}.` };

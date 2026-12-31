@@ -1,3 +1,4 @@
+import { parse } from '../dashboard/fields.js';
 import { describe, expect, it } from 'vitest';
 import {
   describeXpCurve,
@@ -17,21 +18,31 @@ describe('Lurkr-compatible XP curves', () => {
   it('computes Lurkr total XP thresholds correctly', () => {
     const curve = XP_CURVE_PRESETS.lurkr;
     expect(totalXpForLevel(curve, 0)).toBe(0);
-    expect(totalXpForLevel(curve, 1)).toBe(100); // 50 - 100 + 150
-    expect(totalXpForLevel(curve, 2)).toBe(150); // 200 - 200 + 150
-    expect(totalXpForLevel(curve, 3)).toBe(300); // 450 - 300 + 150
-    expect(totalXpForLevel(curve, 5)).toBe(900); // 1250 - 500 + 150
-    expect(totalXpForLevel(curve, 10)).toBe(4150); // 5000 - 1000 + 150
-    expect(totalXpForLevel(curve, 50)).toBe(120_150);
+    expect(totalXpForLevel(curve, 1)).toBe(150);
+    expect(totalXpForLevel(curve, 2)).toBe(250);
+    expect(totalXpForLevel(curve, 3)).toBe(400);
+    expect(totalXpForLevel(curve, 5)).toBe(1250);
+    expect(totalXpForLevel(curve, 10)).toBe(11250);
+    expect(totalXpForLevel(curve, 61)).toBe(3516650);
+    expect(totalXpForLevel(curve, 62)).toBe(3696750);
+    expect(xpForSingleLevel(curve, 2)).toBe(100);
+    expect(xpForSingleLevel(curve, 11)).toBe(4150);
+    expect(xpForSingleLevel(curve, 0)).toBe(0);
   });
 
-  it('derives the per-level cost as the difference between consecutive totals', () => {
-    const curve = XP_CURVE_PRESETS.lurkr;
-    expect(xpForSingleLevel(curve, 1)).toBe(100);
-    expect(xpForSingleLevel(curve, 2)).toBe(50); // 150 - 100
-    expect(xpForSingleLevel(curve, 3)).toBe(150); // 300 - 150
-    expect(xpForSingleLevel(curve, 10)).toBe(850); // 4150 - 3300
-    expect(xpForSingleLevel(curve, 0)).toBe(0);
+  it('sums each polynomial including quartic costs', () => {
+    for (const curve of [
+      ...Object.values(XP_CURVE_PRESETS),
+      resolveXpCurve('custom:100,-2,1,3,4'),
+    ]) {
+      let sum = 0;
+      for (let n = 0; n < 150; n++) {
+        sum += xpForSingleLevel(curve, n + 1);
+        expect(totalXpForLevel(curve, n + 1)).toBe(sum);
+      }
+    }
+    expect(totalXpForLevel(XP_CURVE_PRESETS.squared, 50)).toBe(250000);
+    expect(totalXpForLevel(XP_CURVE_PRESETS.linear, 50)).toBe(100000);
   });
 
   it('keeps every preset strictly increasing across many levels', () => {
@@ -62,10 +73,27 @@ describe('Lurkr-compatible XP curves', () => {
 
   it('reproduces the Amari and MEE6 reference values', () => {
     // Amari: 20n² − 40n + 55
-    expect(totalXpForLevel(XP_CURVE_PRESETS.amari, 1)).toBe(35);
-    expect(totalXpForLevel(XP_CURVE_PRESETS.amari, 10)).toBe(1655);
-    // MEE6: cumulative total to reach level 1 is 100, level 10 is 15_300 (classic MEE6 table)
+    expect(totalXpForLevel(XP_CURVE_PRESETS.amari, 1)).toBe(55);
+    expect(totalXpForLevel(XP_CURVE_PRESETS.amari, 10)).toBe(4450);
+    // MEE6: cumulative total to reach level 1 is 100, level 10 is 4_675 (classic MEE6 table)
     expect(totalXpForLevel(XP_CURVE_PRESETS.mee6, 1)).toBe(100);
     expect(totalXpForLevel(XP_CURVE_PRESETS.mee6, 10)).toBe(4675);
   });
+});
+
+it('validates custom settings before saving', () => {
+  expect(parse('xpCurvePreset', 'custom:150,-100,50')).toBe('custom:150,-100,50');
+  expect(resolveXpCurve('custom:1,2,3,4,5')).toEqual([1, 2, 3, 4, 5]);
+  for (const invalid of [
+    '1',
+    '1,2,3,4,5,6',
+    '0,2',
+    '10,-1',
+    '111,-25,1',
+    '1,0.5',
+    '2,NaN',
+    '10000000,0',
+  ]) {
+    expect(() => parse('xpCurvePreset', 'custom:' + invalid)).toThrow();
+  }
 });

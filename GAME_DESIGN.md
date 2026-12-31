@@ -17,7 +17,7 @@ Với chat và voice, `highest` chọn hệ số cao nhất, `stack` cộng ph�
 
 ### Đường cong cấp độ
 
-Chọn MEE6 để các cấp đầu dễ đạt và chi phí tăng dần. Vẫn hỗ trợ Lurkr và Amari. Với MEE6, từ cấp `n` lên `n + 1` cần `5n² + 50n + 100` XP khi hệ số cảnh giới bằng 1. Hệ số cảnh giới nhân vào chi phí từng cấp, còn hệ số kênh/role nhân vào XP nhận được.
+Chọn MEE6 để các cấp đầu dễ đạt và chi phí tăng dần. Từ cấp `n` lên `n + 1`, Lurkr cần `50n² − 100n + 150`, Amari cần `20n² − 40n + 55`, Linear cần 2.000 XP và Level Squared cần `200n + 100` XP (tổng `100n²` để đạt cấp n). Tổng XP đạt cấp là tổng chi phí từ cấp 0 đến hết cấp liền trước. Với MEE6, từ cấp `n` lên `n + 1` cần `5n² + 50n + 100` XP khi hệ số cảnh giới bằng 1. Hệ số cảnh giới nhân vào chi phí từng cấp, còn hệ số kênh/role nhân vào XP nhận được.
 
 | Cấp đạt được | XP từ cấp liền trước | Tổng XP từ cấp 0 |
 | ---: | ---: | ---: |

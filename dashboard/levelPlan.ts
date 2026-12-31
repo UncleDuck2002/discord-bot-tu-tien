@@ -1,5 +1,10 @@
 import { xpForLevel, type LadderStep } from '../src/modules/cultivation/ladder.js';
-import { resolveXpCurve, totalXpForLevel } from '../src/modules/cultivation/xpCurve.js';
+import {
+  XP_CURVE_PRESETS,
+  type XpCurvePresetName,
+  resolveXpCurve,
+  totalXpForLevel,
+} from '../src/modules/cultivation/xpCurve.js';
 export const limit = 2147483647;
 export type Source = {
   id: string;
@@ -10,6 +15,7 @@ export type Source = {
   voice?: string;
 };
 export type Settings = {
+  sourcePreset?: XpCurvePresetName;
   source: 'Cakey' | 'CSV' | 'JSON';
   xp: boolean;
   messages: boolean;
@@ -72,6 +78,8 @@ function percent(n: number) {
 export function validate(o: Settings) {
   if (
     !o ||
+    (o.sourcePreset !== undefined &&
+      (typeof o.sourcePreset !== 'string' || !Object.hasOwn(XP_CURVE_PRESETS, o.sourcePreset))) ||
     !['Cakey', 'JSON', 'CSV'].includes(o.source) ||
     !['raw', 'percent', 'level', 'tiers'].includes(o.method) ||
     !['higher', 'replace', 'add'].includes(o.merge) ||
@@ -106,12 +114,13 @@ function natural(v?: string) {
   if (v == null || !/^\d+$/.test(v) || Number(v) > limit) throw Error('Thiếu hoặc sai dữ liệu số');
   return Number(v);
 }
-function cakeyLevel(xp: number) {
+function cakeyLevel(xp: number, preset: XpCurvePresetName) {
+  const curve = resolveXpCurve(preset);
   let lo = 0,
-    hi = 10000;
+    hi = 1 + Math.floor(limit / 2000);
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    if (totalXpForLevel(resolveXpCurve('mee6'), mid) <= xp) lo = mid;
+    if (totalXpForLevel(curve, mid) <= xp) lo = mid;
     else hi = mid;
   }
   return lo;
@@ -180,7 +189,10 @@ export function plan(
       if (o.xp) {
         let converted: number;
         if (o.method === 'level') {
-          const level = o.source === 'Cakey' ? cakeyLevel(natural(s.xp)) : natural(s.level);
+          const level =
+            o.source === 'Cakey'
+              ? cakeyLevel(natural(s.xp), o.sourcePreset ?? 'mee6')
+              : natural(s.level);
           row.sourceLevel = level;
           const target = reduced(level, o);
           if (target > 100000) throw Error('Vượt giới hạn cấp');

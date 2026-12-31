@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { XP_CURVE_PRESET_LABELS } from '../src/modules/cultivation/xpCurve.js';
 import { fold } from '../src/core/memberEdit.js';
 import { FileUp, Undo2 } from 'lucide-react';
 import { request } from './request.js';
@@ -558,9 +559,25 @@ export function Imports() {
                       </footer>
                       {o.method === 'level' && (
                         <p>
-                          {o.source === 'Cakey'
-                            ? 'Cakey không xuất cấp. Cấp nguồn được ước tính theo ngưỡng MEE6. Hãy đối chiếu trước khi nhập. '
-                            : ''}
+                          {o.source === 'Cakey' && (
+                            <label>
+                              Công thức nguồn Cakey{' '}
+                              <select
+                                value={o.sourcePreset ?? 'mee6'}
+                                onChange={(e) =>
+                                  change({
+                                    sourcePreset: e.target.value as Settings['sourcePreset'],
+                                  })
+                                }
+                              >
+                                {Object.entries(XP_CURVE_PRESET_LABELS).map(([key, label]) => (
+                                  <option key={key} value={key}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </select>{' '}
+                            </label>
+                          )}
                           Làm tròn cấp xuống, dùng XP tối thiểu của cấp mới, bỏ tiến độ lẻ.
                         </p>
                       )}

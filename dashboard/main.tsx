@@ -17,6 +17,7 @@ import {
   Gem,
   ArrowRight,
 } from 'lucide-react';
+import { CurveEditor } from './CurveEditor.js';
 import { groups, fields } from './fields.js';
 import './style.css';
 type Row = Record<string, string | number | null>;
@@ -341,6 +342,15 @@ function App() {
             <section key={String(c.updatedAt) + ':' + refresh}>
               {groups[group].map((f) => {
                 const v = String(c[f.key] ?? '');
+                if (f.key === 'xpCurvePreset')
+                  return (
+                    <CurveEditor
+                      key={f.key}
+                      value={v || 'mee6'}
+                      busy={busy}
+                      save={(next) => save(f.key, next)}
+                    />
+                  );
                 const options = f.type === 'bool' ? ['0', '1'] : f.choices;
                 return (
                   <article key={f.key}>

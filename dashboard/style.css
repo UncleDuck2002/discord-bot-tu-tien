@@ -320,3 +320,60 @@ form select {
     padding: 7px 4px;
   }
 }
+
+.curve-editor {
+  padding: 20px 0;
+  border-bottom: 1px solid light-dark(#edf0ea, #37413e);
+}
+.curve-editor button {
+  border-radius: 24px;
+}
+.curve-editor button[aria-pressed='true'],
+.curve-save {
+  background: light-dark(#185349, #ccebb4);
+  color: light-dark(white, #16382f);
+}
+.curve-save {
+  margin-top: 14px;
+}
+.coefficients {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 12px;
+  max-width: 850px;
+}
+.curve-editor input {
+  width: 100%;
+  display: block;
+  margin: 6px 0 12px;
+  accent-color: light-dark(#185349, #98e2ba);
+}
+.curve-editor summary {
+  cursor: pointer;
+  text-align: center;
+  border-radius: 18px;
+  padding: 9px;
+  margin: 14px 0;
+  background: light-dark(#eff3ef, #27312f);
+}
+.curve-plot {
+  position: relative;
+  margin: 26px 12px 38px 72px;
+  height: clamp(150px, 22vw, 270px);
+  font-size: 12px;
+}
+.curve-plot > span {
+  position: absolute;
+  right: 102%;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+.curve-plot svg {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.curve-plot div {
+  display: flex;
+  justify-content: space-between;
+}

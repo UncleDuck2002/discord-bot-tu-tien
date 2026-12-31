@@ -117,3 +117,13 @@ it('previews read-only, imports exactly once, preserves new activity on undo', a
     await f.cleanup();
   }
 }, 120000);
+
+it('uses separate source and destination curves at Lurkr thresholds', () => {
+  const row = { ...src, xp: '11250' };
+  const o = { ...options, sourcePreset: 'lurkr' as const, method: 'level' as const };
+  expect(plan([row], o, new Map(), guild, [], 'mee6')[0]?.after.xp).toBe(4675);
+  expect(plan([row], options, new Map(), guild, [], 'custom:150,-100,50')[0]?.after.level).toBe(10);
+  expect(
+    plan([{ ...row, xp: '11249' }], options, new Map(), guild, [], 'lurkr')[0]?.after.level,
+  ).toBe(9);
+});
