@@ -31,7 +31,9 @@ export async function simulateD1() {
     }
     const endpoint = 'http://localhost/v1';
     let drop = false;
+    let requests = 0;
     const dispatch: typeof fetch = async (url, init) => {
+      requests++;
       const result = await mf.dispatchFetch(
         String(url),
         init as Parameters<typeof mf.dispatchFetch>[1],
@@ -49,6 +51,7 @@ export async function simulateD1() {
         $executeRawUnsafe: (sql: string) => binding.prepare(sql).run(),
       }),
       mf,
+      requestCount: () => requests,
       binding,
       dropNextCommit: () => {
         drop = true;

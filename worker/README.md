@@ -2,6 +2,12 @@
 
 Discord.js, bộ hẹn giờ và canvas vẫn chạy trên máy có bot. Chỉ Worker được gắn binding D1. Bot gọi HTTPS bằng khóa riêng, không cần API token Cloudflare khi hoạt động. Endpoint có thể truy cập từ Internet nhưng yêu cầu xác thực. Không đưa khóa vào URL, log, mã nguồn hoặc tin nhắn.
 
+## Giảm lượt gọi Worker
+
+Trong một giao dịch, bot dùng lại hàng đã đọc theo khóa chính và cập nhật bản đó sau mỗi lần ghi. Khi kết thúc giao dịch, bot bỏ bản này.
+
+Bot giữ kết quả đọc toàn bộ `XpExclusion` và `XpMultiplier` tối đa 30 giây cho các truy vấn ngoài giao dịch. Khi bot ghi vào một trong hai bảng, bot xóa ngay kết quả đã lưu của bảng đó. Thay đổi trực tiếp trên D1 hoặc từ tiến trình khác có thể mất đến 30 giây để có hiệu lực.
+
 ## Tạo D1 trống cho môi trường phát triển
 
 Các lệnh PowerShell dưới đây bắt đầu ở thư mục gốc. Dùng Node.js 26 như môi trường đã kiểm thử. Bỏ qua bước cài nếu đã cài. Chỉ thực hiện tạo database và khóa một lần.

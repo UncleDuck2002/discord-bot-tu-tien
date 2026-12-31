@@ -11,6 +11,43 @@ afterAll(async () => {
   await fixture?.cleanup();
 });
 
+it('uses one read and one guarded commit for a repeated profile update', async () => {
+  const { prisma, requestCount } = fixture;
+  const where = { userId: 'profile' };
+  await prisma.cultivator.create({ data: where });
+  const start = requestCount();
+  await prisma.$transaction(async (tx) => {
+    const current = await tx.cultivator.upsert({ where, create: where, update: {} });
+    current.level = 999;
+    const updated = await tx.cultivator.update({
+      where,
+      data: { cultivationXp: { increment: 10 } },
+    });
+    expect(updated.level).toBe(0);
+    expect((await tx.cultivator.findUniqueOrThrow({ where })).cultivationXp).toBe(10);
+  });
+  expect(requestCount() - start).toBe(2);
+  expect((await prisma.cultivator.findUniqueOrThrow({ where })).cultivationXp).toBe(10);
+  expect(requestCount() - start).toBe(3);
+});
+
+it('reuses XP rules but not filtered queries and invalidates on admin writes', async () => {
+  const { prisma, requestCount } = fixture;
+  const start = requestCount();
+  await Promise.all([prisma.xpMultiplier.findMany(), prisma.xpMultiplier.findMany()]);
+  await prisma.xpMultiplier.findMany();
+  expect(requestCount() - start).toBe(1);
+  const data = { targetId: 'example', type: 'ROLE', multiplier: 2 };
+  await prisma.xpMultiplier.create({ data });
+  const rows = await prisma.xpMultiplier.findMany();
+  expect(rows[0]).toMatchObject(data);
+  rows[0]!.multiplier = 99;
+  expect((await prisma.xpMultiplier.findMany())[0]).toMatchObject(data);
+  expect(await prisma.xpMultiplier.findMany({ where: { type: 'CHANNEL' } })).toEqual([]);
+  await prisma.xpMultiplier.deleteMany({ where: { targetId: data.targetId } });
+  expect(await prisma.xpMultiplier.findMany()).toEqual([]);
+});
+
 it('exposes precisely the current model columns', async () => {
   for (const m of Prisma.dmmf.datamodel.models) {
     const cols = m.fields.filter((f) => f.kind === 'scalar').map((f) => f.name);

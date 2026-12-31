@@ -50,6 +50,11 @@ class Unit {
   private changes: Change[] = [];
   private overlay = new Map<string, Map<unknown, Change>>();
   private sequences = new Map<string, number>();
+  // Scoped to one operation. The revision guard still protects the final batch.
+  private byKey = new Map<string, Row>();
+  private key(model: Model, value: unknown) {
+    return JSON.stringify([model.name, value]);
+  }
   constructor(private send: RequestDB) {}
   private async read(model: Model, query: Row) {
     const r = await this.send({
@@ -114,21 +119,31 @@ class Unit {
   }
   private async find(model: Model, args: Args) {
     const { skip, take, orderBy } = args;
+    const id = args.where?.[pk(model)];
+    const exact =
+      id != null &&
+      typeof id !== 'object' &&
+      Object.keys(args.where!).length === 1 &&
+      !skip &&
+      (take === undefined || take > 0);
+    const cached = exact && this.byKey.get(this.key(model, id));
+    if (cached) return this.project(model, [structuredClone(cached)], args);
     const rows = await this.read(model, {
       skip,
       take,
       where: await this.where(model, args.where),
       orderBy: orderBy ? (Array.isArray(orderBy) ? orderBy : [orderBy]) : [],
     });
-    return this.project(
-      model,
-      rows.map((r) => decode(model, r)),
-      args,
-    );
+    const decoded = rows.map((r) => decode(model, r));
+    if (exact && decoded[0]) this.byKey.set(this.key(model, id), structuredClone(decoded[0]));
+    return this.project(model, decoded, args);
   }
   private record(model: Model, kind: Change['kind'], row: Row, patch = row) {
     const key = row[pk(model)];
     if (key == null) throw Error('Missing key: ' + model.name);
+    if (kind === 'delete')
+      this.byKey.clear(); // A foreign key may cascade.
+    else this.byKey.set(this.key(model, key), structuredClone(row));
     const change = { table: model.name, kind, key, row: { ...patch } };
     this.changes.push(change);
     if (!this.overlay.has(model.name)) this.overlay.set(model.name, new Map());
@@ -205,7 +220,7 @@ class Unit {
     }
     return many ? { count: rows.length } : rows[0];
   }
-  async commit() {
+  async commit(invalidate: (table: string) => void) {
     if (!this.changes.length) return;
     const version = this.version ?? (await this.send({})).version;
     const id = randomUUID();
@@ -215,6 +230,8 @@ class Unit {
       // A dropped response can hide a successful commit. Never replay the debit.
       const status = await this.send({});
       if (status.lastWrite !== id) throw error;
+    } finally {
+      for (const change of this.changes) invalidate(change.table);
     }
   }
 }
@@ -242,11 +259,27 @@ export function d1Client(endpoint: string, secret: string, request = fetch): Pri
     return result;
   };
   let tail = Promise.resolve();
+  // Only complete server-wide XP rules. Never share user data across requests.
+  const rules = new Map<string, { until: number; result: Promise<unknown> }>();
+  function readRules(m: Model) {
+    const current = rules.get(m.name);
+    if (current && current.until > Date.now())
+      return current.result.then((v) => structuredClone(v));
+    const result = new Unit(send).run(m, 'findMany');
+    rules.set(m.name, { until: Date.now() + 30_000, result });
+    return result.then(
+      (v) => structuredClone(v),
+      (err) => {
+        if (rules.get(m.name)?.result === result) rules.delete(m.name);
+        throw err;
+      },
+    );
+  }
   function write<T>(fn: (unit: Unit) => Promise<T>) {
     const task = tail.then(async () => {
       const unit = new Unit(send);
       const result = await fn(unit);
-      await unit.commit();
+      await unit.commit((table) => rules.delete(table));
       return result;
     });
     tail = task.then(
@@ -264,6 +297,12 @@ export function d1Client(endpoint: string, secret: string, request = fetch): Pri
           {
             get: (_, op: string) => (args: Args) => {
               if (unit) return unit.run(m, op, args);
+              if (
+                op === 'findMany' &&
+                !args &&
+                (m.name === 'XpExclusion' || m.name === 'XpMultiplier')
+              )
+                return readRules(m);
               if (op.startsWith('find') || op === 'count')
                 return new Unit(send).run(m, op, args).catch((err) => {
                   if (err instanceof RevisionConflict) return new Unit(send).run(m, op, args);
