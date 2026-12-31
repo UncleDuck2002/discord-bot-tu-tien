@@ -20,13 +20,22 @@ Chọn đúng tài khoản và lấy UUID D1 từ kết quả. Nếu database đ
 $env:D1_DATABASE_ID = 'UUID_DO_CLOUDFLARE_TRA_VE'
 npm.cmd run d1:secret
 Set-Location worker
+New-Item -Path .env.d1 -ItemType File -Value "D1_DATABASE_ID=$env:D1_DATABASE_ID"
 npx.cmd cf d1 migrations apply $env:D1_DATABASE_ID --dir migrations
 npx.cmd cf deploy --dry-run
 npx.cmd cf deploy --secrets-file .env.secret
 Set-Location ..
 ```
 
-Cấu hình Worker đọc biến D1_DATABASE_ID trong phiên PowerShell hiện tại. Khi mở cửa sổ mới, đặt lại biến trước khi build hoặc deploy. UUID toàn số 0 có đuôi 1 trong cấu hình là giá trị mô phỏng. Worker từ chối truy cập nếu thiếu BOT_SECRET. Chỉ file worker/.env.secret chứa khóa Worker được dùng với --secrets-file. Tuyệt đối không truyền file .env của bot cho lệnh deploy.
+Cấu hình ưu tiên biến môi trường D1_DATABASE_ID, sau đó đọc worker/.env.d1 khi chạy từ thư mục worker. Nếu thiếu ID hợp lệ, quá trình build sẽ dừng. Git bỏ qua cả .env.d1 và .env.secret. Worker từ chối truy cập nếu thiếu BOT_SECRET. Chỉ truyền .env.secret cho --secrets-file. Tuyệt đối không truyền file .env của bot.
+
+Khi đã thiết lập xong, chạy từ thư mục gốc để triển khai lại Worker mà không tạo lại database hay khóa.
+
+```powershell
+Set-Location worker
+npx.cmd cf deploy --secrets-file .env.secret
+Set-Location ..
+```
 
 ## Chuyển bot sang D1
 
