@@ -41,6 +41,9 @@
   border-radius: 0;
   transition: background 0.15s;
 }
+a.person {
+  color: inherit;
+}
 a.person:hover,
 a.person:focus-visible {
   background: light-dark(#eef6e8, #243c32);

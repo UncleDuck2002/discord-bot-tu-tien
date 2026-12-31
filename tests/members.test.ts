@@ -5,7 +5,7 @@ import { simulateD1 } from './d1Harness.js';
 import { memberApi } from '../dashboard/memberApi.js';
 import { prisma } from '../src/db/prisma.js';
 import { applyMemberEdit, processJob } from '../src/db/memberJobs.js';
-import { protectedRole } from '../src/db/memberRoles.js';
+import { profile, protectedRole } from '../src/db/memberRoles.js';
 import { token, fold, type Edit } from '../src/core/memberEdit.js';
 vi.mock('../src/db/prisma.js', () => ({ prisma: {} }));
 vi.mock('../src/env.js', () => ({ loadEnv: () => ({ OWNER_ID: 'owner' }) }));
@@ -17,6 +17,13 @@ const member = {
   roles: { cache: [] },
   displayAvatarURL: () => '',
 } as unknown as GuildMember;
+it('syncs the Discord display color and leaves uncolored names to the theme', () => {
+  const colored = Object.assign({}, member, { displayColor: 0xeab456, displayHexColor: '#eab456' });
+  expect(profile(colored).color).toBe('#eab456');
+  expect(
+    profile(Object.assign({}, member, { displayColor: 0, displayHexColor: '#000000' })).color,
+  ).toBeUndefined();
+});
 it('protects admin and moderation roles', () => {
   const role = {
     id: 'r',

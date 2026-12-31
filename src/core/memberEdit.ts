@@ -2,6 +2,7 @@ export type Profile = {
   id: string;
   name: string;
   username: string;
+  color?: string;
   avatar: string;
   bot: boolean;
   created: number;

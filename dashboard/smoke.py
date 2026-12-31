@@ -8,7 +8,7 @@ state = dict(user=dict(username='admin'), config=dict(prefix='!', updatedAt=1,
     currencyName='Linh thạch', disabledCommands='[]'),
     status=dict(stamp=int(time.time()*1000), commands='[{"name":"ping","description":"Kiểm tra"}]', applied='1'),
     stats=dict(members=125, coins=2048), recent=[])
-person=dict(id='10000000000000000',name='Minh Anh',username='minhanh',avatar='data:,',bot=False,joined=1800000000000,created=1700000000000,roles=[],level=17)
+person=dict(id='10000000000000000',name='Minh Anh',username='minhanh',color='#eab456',avatar='data:,',bot=False,joined=1800000000000,created=1700000000000,roles=[],level=17)
 detail=dict(profile=person,owner=True,c=dict(level=17,updatedAt=1),w=None,roles=[],items=[],shop=[],effects=[],transactions=[],cfg={},realm='Thử nghiệm',floor=0,next=100)
 writes = []
 
@@ -21,7 +21,7 @@ def mock(route):
         writes.append(route.request.post_data_json)
         route.fulfill(json=dict(job='test'))
     elif url.startswith('api/'):
-        route.fulfill(json={'api/state':state, 'api/members':dict(total=1,rows=[person]), 'api/member':detail}.get(url, []))
+        route.fulfill(json={'api/state':state, 'api/members':dict(total=2,rows=[person,dict(person,id='10000000000000001',name='An',color=None)]), 'api/member':detail}.get(url, []))
     elif url.startswith('assets/') or not url:
         route.fulfill(path=dist / (url or 'index.html'))
     else:
@@ -60,7 +60,11 @@ with sync_playwright() as p:
             page.get_by_role('heading',name=tab,exact=True).wait_for()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), tab
             if tab=='Thành viên':
-                page.get_by_text('Minh Anh',exact=True).click()
+                colored = page.get_by_text('Minh Anh',exact=True)
+                assert colored.evaluate('el => getComputedStyle(el).color') == 'rgb(234, 180, 86)'
+                default_color = page.get_by_text('An',exact=True).evaluate('el => getComputedStyle(el).color')
+                assert default_color == page.evaluate('getComputedStyle(document.body).color')
+                colored.click()
                 page.get_by_text('Reset dữ liệu cá nhân',exact=True).wait_for()
                 for label in ['Tu luyện','Túi đồ','Role Discord','Kinh tế']:
                     page.locator('.details footer').get_by_text(label,exact=True).click()

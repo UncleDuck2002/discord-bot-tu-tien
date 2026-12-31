@@ -51,7 +51,8 @@ function Identity({ p }: { p: Profile }) {
     <div className="identity">
       <img src={p.avatar} alt="" />
       <div>
-        <strong>{p.name}</strong> {p.bot && <span className="botTag">BOT</span>}
+        <strong style={{ color: p.color }}>{p.name}</strong>{' '}
+        {p.bot && <span className="botTag">BOT</span>}
         <small>@{p.username}</small>
       </div>
     </div>

@@ -36,6 +36,7 @@ export function profile(m: GuildMember): Profile {
   return {
     id: m.id,
     name: m.displayName,
+    color: m.displayColor ? m.displayHexColor : undefined,
     username: m.user.username,
     bot: m.user.bot,
     avatar: m.displayAvatarURL({ size: 128 }),
