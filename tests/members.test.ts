@@ -24,6 +24,18 @@ it('syncs the Discord display color and leaves uncolored names to the theme', ()
     profile(Object.assign({}, member, { displayColor: 0, displayHexColor: '#000000' })).color,
   ).toBeUndefined();
 });
+it('keeps Discord gradient and holographic stops including leading zeroes', () => {
+  const data = (tertiaryColor: number | null) =>
+    profile({
+      ...member,
+      displayColor: 0x123456,
+      displayHexColor: '#123456',
+      roles: { ...member.roles, color: { colors: { secondaryColor: 0x0033ff, tertiaryColor } } },
+    } as unknown as GuildMember);
+  expect(data(null).secondary).toBe('#0033ff');
+  expect(data(null).tertiary).toBeUndefined();
+  expect(data(0xff00ff).tertiary).toBe('#ff00ff');
+});
 it('protects admin and moderation roles', () => {
   const role = {
     id: 'r',

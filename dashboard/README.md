@@ -3,7 +3,7 @@
 React và Vite phục vụ năm trang từ cùng tên miền với API của Worker riêng. Chỉ chủ bot và người có role trong AdminRole được dùng. Discord OAuth2 yêu cầu `identify` và `guilds.members.read`. API kiểm tra quyền lại theo từng yêu cầu. Quyền Administrator của Discord không cấp quyền trên web.
 
 - **Tổng quan** hiển thị lần bot báo hoạt động gần nhất, số hồ sơ tu luyện, tổng tiền trong ví (không cộng ngân hàng), số lệnh đang bật trong nhóm có thể chỉnh và năm thay đổi gần nhất.
-- **Thành viên** hiển thị cả người dùng lẫn bot hiện có trong server, 25 dòng mỗi trang. Tìm theo tên, username hoặc ID, lọc loại tài khoản, sắp xếp theo tên, cấp hoặc ngày tham gia. Tên dùng màu chính của role hiển thị trên Discord. Nếu không có màu riêng, tên theo giao diện hiện tại. Nhấn một dòng để xem và sửa hồ sơ.
+- **Thành viên** hiển thị cả người dùng lẫn bot hiện có trong server, 25 dòng mỗi trang. Tìm theo tên, username hoặc ID, lọc loại tài khoản, sắp xếp theo tên, cấp hoặc ngày tham gia. Tên dùng màu đơn, Gradient hoặc Holographic của role hiển thị trên Discord. Hiệu ứng chuyển động tắt khi thiết bị yêu cầu giảm chuyển động. Nếu không có màu riêng, tên theo giao diện hiện tại. Nhấn một dòng để xem và sửa hồ sơ.
 - **Cấu hình** dùng chung giới hạn tu vi, đột phá và kinh tế với `/config`. Chỉnh từng trường, kể cả tiền tố, kênh, tên và emoji tiền tệ. Lưu một mục sẽ tải lại biểu mẫu. Khi có người sửa trước, làm mới và kiểm tra lại.
 - **Lệnh** chỉ cho phép đổi lệnh thường mà bot gửi lên. Áp dụng cho cả slash và prefix.
 - **Lịch sử** lọc theo ID người sửa, mục và ngày. Ghi giá trị trước và sau từ web, lệnh cấu hình và panel Discord kể từ khi cập nhật. Không ghi lại thao tác xem hay truy dựng lịch sử cũ.

@@ -3,6 +3,8 @@ export type Profile = {
   name: string;
   username: string;
   color?: string;
+  secondary?: string;
+  tertiary?: string;
   avatar: string;
   bot: boolean;
   created: number;

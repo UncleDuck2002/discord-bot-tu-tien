@@ -32,11 +32,17 @@ export function protectedRole(role: Role, admins: Set<string>) {
     )
   );
 }
+function hex(value: number | null | undefined) {
+  return value == null ? undefined : '#' + value.toString(16).padStart(6, '0');
+}
 export function profile(m: GuildMember): Profile {
+  const colors = m.roles.color?.colors;
   return {
     id: m.id,
     name: m.displayName,
     color: m.displayColor ? m.displayHexColor : undefined,
+    secondary: hex(colors?.secondaryColor),
+    tertiary: hex(colors?.tertiaryColor),
     username: m.user.username,
     bot: m.user.bot,
     avatar: m.displayAvatarURL({ size: 128 }),

@@ -10,6 +10,8 @@ state = dict(user=dict(username='admin'), config=dict(prefix='!', updatedAt=1,
     stats=dict(members=125, coins=2048), recent=[])
 person=dict(id='10000000000000000',name='Minh Anh',username='minhanh',color='#eab456',avatar='data:,',bot=False,joined=1800000000000,created=1700000000000,roles=[],level=17)
 detail=dict(profile=person,owner=True,c=dict(level=17,updatedAt=1),w=None,roles=[],items=[],shop=[],effects=[],transactions=[],cfg={},realm='Thử nghiệm',floor=0,next=100)
+gradient=dict(person,id='10000000000000002',name='Sky',secondary='#0033ff')
+holo=dict(gradient,id='10000000000000003',name='Nova',tertiary='#ff00ff')
 writes = []
 
 def mock(route):
@@ -21,7 +23,7 @@ def mock(route):
         writes.append(route.request.post_data_json)
         route.fulfill(json=dict(job='test'))
     elif url.startswith('api/'):
-        route.fulfill(json={'api/state':state, 'api/members':dict(total=2,rows=[person,dict(person,id='10000000000000001',name='An',color=None)]), 'api/member':detail}.get(url, []))
+        route.fulfill(json={'api/state':state, 'api/members':dict(total=4,rows=[person,gradient,holo,dict(person,id='10000000000000001',name='An',color=None)]), 'api/member':detail}.get(url, []))
     elif url.startswith('assets/') or not url:
         route.fulfill(path=dist / (url or 'index.html'))
     else:
@@ -64,6 +66,12 @@ with sync_playwright() as p:
                 assert colored.evaluate('el => getComputedStyle(el).color') == 'rgb(234, 180, 86)'
                 default_color = page.get_by_text('An',exact=True).evaluate('el => getComputedStyle(el).color')
                 assert default_color == page.evaluate('getComputedStyle(document.body).color')
+                sky=page.get_by_text('Sky',exact=True)
+                nova=page.get_by_text('Nova',exact=True)
+                assert 'rgb(0, 51, 255)' in sky.evaluate('el => getComputedStyle(el).backgroundImage')
+                assert 'rgb(255, 0, 255)' in nova.evaluate('el => getComputedStyle(el).backgroundImage')
+                page.emulate_media(reduced_motion='reduce')
+                assert nova.evaluate('el => getComputedStyle(el).animationName')=='none'
                 colored.click()
                 page.get_by_text('Reset dữ liệu cá nhân',exact=True).wait_for()
                 for label in ['Tu luyện','Túi đồ','Role Discord','Kinh tế']:

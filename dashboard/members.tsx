@@ -47,11 +47,27 @@ const day = (n: number | null) => (n ? new Date(n).toLocaleDateString('vi-VN') :
 const time = (n?: number) => (n && n > Date.now() ? new Date(n).toLocaleString('vi-VN') : 'Không');
 const num = (v = 0) => v.toLocaleString('vi-VN');
 function Identity({ p }: { p: Profile }) {
+  const gradient = p.color && p.secondary;
+  const style = gradient
+    ? {
+        color: p.color,
+        '--first': p.color,
+        '--second': p.secondary,
+        '--third': p.tertiary,
+      }
+    : { color: p.color };
   return (
     <div className="identity">
       <img src={p.avatar} alt="" />
       <div>
-        <strong style={{ color: p.color }}>{p.name}</strong>{' '}
+        <strong
+          className={
+            gradient ? (p.tertiary ? 'role-gradient holographic' : 'role-gradient') : undefined
+          }
+          style={style}
+        >
+          {p.name}
+        </strong>{' '}
         {p.bot && <span className="botTag">BOT</span>}
         <small>@{p.username}</small>
       </div>
