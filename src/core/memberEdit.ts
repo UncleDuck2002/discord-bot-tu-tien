@@ -11,7 +11,7 @@ export type Profile = {
   joined: number | null;
   roles: string[];
 };
-export type RoleInfo = { id: string; name: string; editable: boolean; protected: boolean };
+export type RoleInfo = { id: string; name: string; color?:string; editable: boolean; protected: boolean };
 export const labels = {
   xp: 'XP',
   level: 'Cấp',

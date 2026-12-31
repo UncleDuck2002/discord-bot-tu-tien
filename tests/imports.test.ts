@@ -104,7 +104,7 @@ it('previews read-only, imports exactly once, preserves new activity on undo', a
       voiceMinutes: 2,
     });
     expect(await p.transaction.findMany()).toHaveLength(0);
-    expect(await p.memberJob.findMany({ where: { status: 'importRole' } })).toHaveLength(1);
+    expect(await p.memberJob.findMany({ where: { status: 'importRole' } })).toHaveLength(0);
     await p.cultivator.update({ where: { userId: third }, data: { cultivationXp: 5000 } });
     await call({ action: 'undo', id: run.id });
     await call({ ...step, phase: 'undo' });

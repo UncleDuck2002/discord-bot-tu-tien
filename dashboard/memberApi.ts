@@ -1,3 +1,4 @@
+import { allowed, locked } from '../src/core/rolePolicy.js';
 import type { D1Database } from '@cloudflare/workers-types';
 import { fold, validEdit, type Edit, type Profile } from '../src/core/memberEdit.js';
 import {
@@ -72,6 +73,15 @@ export async function memberApi(req: Request, db: D1Database, actor: string, own
         .bind(edit.ref, Number(owner))
         .first();
       if (!found) return error(400, 'Không thể chỉnh role này.');
+      if (
+        !allowed(
+          (await db
+            .prepare('SELECT rolePolicy FROM GuildConfig WHERE id=1')
+            .first<string>('rolePolicy')) ?? undefined,
+          'member',
+        )
+      )
+        return error(409, locked);
     }
     const job = crypto.randomUUID(),
       stamp = Date.now();
@@ -102,7 +112,7 @@ export async function memberApi(req: Request, db: D1Database, actor: string, own
       db.prepare('SELECT * FROM Realm'),
       db.prepare('SELECT * FROM RealmStage ORDER BY stageIndex'),
       db.prepare(
-        'SELECT xpCurvePreset,seclusionMinHours,seclusionMaxHours FROM GuildConfig WHERE id=1',
+        'SELECT rolePolicy,xpCurvePreset,seclusionMinHours,seclusionMaxHours FROM GuildConfig WHERE id=1',
       ),
       db
         .prepare(
@@ -124,6 +134,7 @@ export async function memberApi(req: Request, db: D1Database, actor: string, own
     xp = Number(c?.cultivationXp || 0);
   return Response.json({
     profile,
+    roleEnabled: allowed(String(cfg?.rolePolicy), 'member'),
     owner,
     c,
     w,

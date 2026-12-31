@@ -1,3 +1,5 @@
+import { allowed, mortal, locked } from '../core/rolePolicy.js';
+import { canWriteRoles } from './roleGuard.js';
 import type { MemberJob, Prisma } from '@prisma/client';
 import type { Guild, GuildMember } from 'discord.js';
 import { randomUUID } from 'node:crypto';
@@ -62,6 +64,14 @@ export async function applyMemberEdit(
       });
   };
   if (e.kind === 'role') {
+    if (
+      !allowed(
+        (await tx.guildConfig.findUnique({ where: { id: 1 } }))?.rolePolicy,
+        'member',
+        job.stamp,
+      )
+    )
+      reject(locked);
     checkRole(member, e.ref, owner, admins);
     before = roles.includes(e.ref);
     after = e.mode === 'add';
@@ -120,6 +130,9 @@ export async function applyMemberEdit(
         .filter((r): r is string => !!r),
     );
     const keep = new Set<string>();
+    const cfg = await tx.guildConfig.findUniqueOrThrow({ where: { id: 1 } });
+    const human = mortal(cfg.realmSettings);
+    if (human) managed.add(human);
     if (e.kind === 'reset') {
       if (!owner) reject('Chỉ chủ bot được reset.');
       if (
@@ -142,7 +155,6 @@ export async function applyMemberEdit(
       await money(-(w?.wallet ?? 0), 'Reset ví');
       await money(-(w?.bank ?? 0), 'Reset ngân hàng');
     } else {
-      const cfg = await tx.guildConfig.findUniqueOrThrow({ where: { id: 1 } });
       const curve = resolveXpCurve(cfg.xpCurvePreset);
       let level = c?.level ?? 0,
         xp = c?.cultivationXp ?? 0;
@@ -167,12 +179,13 @@ export async function applyMemberEdit(
         } else {
           const gate = ladder.find(
             (s) =>
-              s.level >= level &&
+              s.nextStartLevel !== null &&
+              s.nextStartLevel > level &&
               s.isLastStageOfRealm &&
               ladder.some((t) => t.realmOrder > s.realmOrder),
           );
           if (!gate) throw new EditError('Không còn bình cảnh tiếp theo.');
-          level = gate.level;
+          level = gate.nextStartLevel! - 1;
           xp = Math.max(xp, cumulativeXp(level + 1, ladder, curve));
         }
       }
@@ -185,8 +198,21 @@ export async function applyMemberEdit(
       after = data;
       await tx.cultivator.upsert({ where, create: { userId, ...data }, update: data });
       const step = getStepForLevel(level, ladder);
+      if (!step && human) keep.add(human);
       if (step?.realmRoleId) keep.add(step.realmRoleId);
       if (step?.stageRoleId) keep.add(step.stageRoleId);
+    }
+    if (
+      e.kind === 'reset' &&
+      roles.some((r) => managed.has(r)) &&
+      (!allowed(cfg.rolePolicy, 'member', job.stamp) ||
+        !allowed(cfg.rolePolicy, 'shop', job.stamp) ||
+        !allowed(cfg.rolePolicy, 'cultivation', job.stamp))
+    )
+      reject(locked);
+    if (!allowed(cfg.rolePolicy, 'cultivation', job.stamp)) {
+      managed.clear();
+      keep.clear();
     }
     plan.remove = roles.filter((r) => managed.has(r) && !keep.has(r));
     plan.add = [...keep].filter((r) => !roles.includes(r));
@@ -227,6 +253,15 @@ export async function processJob(guild: Guild, job: MemberJob) {
     if (stage === 'importRole' && !owner) reject('Chỉ chủ bot được nhập.');
     if (stage !== 'importRole' && Date.now() - job.stamp > 300000)
       reject('Yêu cầu quá 5 phút. Hãy kiểm tra lại hồ sơ.');
+    const kind = stage === 'importRole' ? 'import' : (JSON.parse(job.payload) as Edit).kind;
+    const system = kind === 'role' || kind === 'reset' ? 'member' : 'cultivation';
+    if (stage === 'importRole' && !(await canWriteRoles(system, job.stamp))) {
+      await prisma.memberJob.updateMany({
+        where: { id: job.id, status: stage },
+        data: { status: 'done', result: locked },
+      });
+      return;
+    }
     const actor = owner ? null : await guild.members.fetch({ user: job.actor, force: true });
     const member = await guild.members.fetch({ user: job.target, force: true });
     await guild.roles.fetch();
@@ -249,11 +284,24 @@ export async function processJob(guild: Guild, job: MemberJob) {
         const keep = [
           ...new Set([step?.realmRoleId, step?.stageRoleId].filter((id): id is string => !!id)),
         ];
+        const human = mortal(
+          (await tx.guildConfig.findUnique({ where: { id: 1 } }))?.realmSettings,
+        );
+        if (human) {
+          managed.add(human);
+          if (!step) keep.push(human);
+        }
         const roles = profile(member).roles;
-        return {
+        const proposed = {
           add: keep.filter((id) => !roles.includes(id)),
           remove: roles.filter((id) => managed.has(id) && !keep.includes(id)),
         };
+        if (
+          live.payload.startsWith('realm:') &&
+          JSON.stringify({ id: live.target, ...proposed }) !== live.payload.slice(6)
+        )
+          reject('Role đã thay đổi sau khi xem trước. Hãy kiểm tra lại.');
+        return proposed;
       }
       if (stage === 'roles') return JSON.parse(live.result) as Plan;
       return applyMemberEdit(tx, live, member, owner, admins);
@@ -263,7 +311,14 @@ export async function processJob(guild: Guild, job: MemberJob) {
     const admins = new Set((await prisma.adminRole.findMany()).map((r) => r.roleId));
     for (const op of ['remove', 'add'] as const)
       for (const id of plan[op]) {
-        checkRole(member, id, owner && stage !== 'importRole', admins);
+        if (!(await canWriteRoles(system, job.stamp))) reject(locked);
+        if (
+          kind === 'reset' &&
+          (!(await canWriteRoles('cultivation', job.stamp)) ||
+            !(await canWriteRoles('shop', job.stamp)))
+        )
+          reject(locked);
+        checkRole(member, id, owner && system === 'member', admins);
         if (member.roles.cache.has(id) !== (op === 'add'))
           await member.roles[op](id, 'Dashboard ' + job.actor);
       }

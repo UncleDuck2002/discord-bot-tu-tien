@@ -107,6 +107,8 @@ model GuildConfig {
 
   updatedAt                   DateTime  @updatedAt
   disabledCommands            String    @default("[]") // JSON array of canonical member command names
+  rolePolicy String @default("{}")
+  realmSettings String @default("{}")
 }
 
 /// Roles granted bot-admin privileges (managed solely by OWNER_ID).

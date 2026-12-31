@@ -1,3 +1,4 @@
+import {invalidateLadderCache} from '../modules/cultivation/cultivationService.js';
 import { ChannelType, type Guild } from 'discord.js';
 import { commandRegistry } from '../core/registry.js';
 import { manageable } from '../core/commandState.js';
@@ -10,6 +11,7 @@ export async function syncDashboard(guild: Guild | undefined) {
     .filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement)
     .map((c) => ({ id: c.id, name: c.name }));
   invalidateConfigCache();
+  invalidateLadderCache();
   const config = await getGuildConfig();
   const commands = commandRegistry
     .all()

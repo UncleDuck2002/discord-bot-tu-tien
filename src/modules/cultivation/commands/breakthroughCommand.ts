@@ -52,6 +52,7 @@ import { resolveXpCurve } from '../xpCurve.js';
 import { protectorXpSource } from '../sources/seclusionXpSource.js';
 
 interface ActiveBreakthroughSession {
+  realmSettings: string;
   userId: string;
   targetRealm: RealmInput;
   currentLevel: number;
@@ -204,6 +205,7 @@ async function finishSession(session: ActiveBreakthroughSession) {
       const curve = resolveXpCurve(cfg.xpCurvePreset);
       const advance = resolveAdvance(cultivator.cultivationXp, cultivator.level, ladder, curve);
       if (
+        (await tx.guildConfig.findUniqueOrThrow({where:{id:1}})).realmSettings!==session.realmSettings ||
         !advance.bottlenecked ||
         advance.newLevel !== session.currentLevel ||
         ladder.find((step) => step.level > advance.newLevel)?.realmId !== session.targetRealm.id ||
@@ -647,6 +649,7 @@ export const dotPhaCommand = defineCommand({
     const pill = usePill ? await findBreakthroughPill(ctx.user.id, targetRealm.id) : null;
 
     const session: ActiveBreakthroughSession = {
+      realmSettings:cfg.realmSettings,
       userId: ctx.user.id,
       targetRealm,
       currentLevel: advance.newLevel,

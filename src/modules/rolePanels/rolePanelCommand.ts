@@ -1,3 +1,5 @@
+import {canWriteRoles} from '../../db/roleGuard.js';
+import {locked} from '../../core/rolePolicy.js';
 import type { RolePanel, RolePanelOption } from '@prisma/client';
 import {
   ActionRowBuilder,
@@ -146,11 +148,19 @@ async function refreshPublishedPanel(client: Client, panelId: number): Promise<v
   }
 }
 
+async function changePanelRoles(member:GuildMember,op:'add'|'remove',ids:string|string[],reason:string){
+ for(const id of typeof ids==='string'?[ids]:ids){
+ if(!(await canWriteRoles('panel')))throw new Error(locked);
+ await member.roles[op](id,reason);
+ }
+}
+
 async function checkRequirementsAndBotPerms(
   member: GuildMember,
   panel: PanelWithOptions,
   targetRoleIds: readonly string[],
 ): Promise<string | null> {
+  if(!(await canWriteRoles('panel')))return locked;
   if (panel.requiredRoleId && !member.roles.cache.has(panel.requiredRoleId)) {
     return `Đạo hữu cần có role <@&${panel.requiredRoleId}> mới có thể sử dụng bảng role này.`;
   }
@@ -278,22 +288,22 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
       });
       return;
     }
-    await member.roles.add(roleId, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'add',roleId,`Role panel #${panel.id}`);
     await interaction.reply({ content: `✅ Đã nhận <@&${roleId}>!`, flags: MessageFlags.Ephemeral });
     return;
   }
 
   if (panel.mode === 'SINGLE') {
     if (hasRole) {
-      await member.roles.remove(roleId, `Role panel #${panel.id}`);
+      await changePanelRoles(member,'remove',roleId,`Role panel #${panel.id}`);
       await interaction.reply({ content: `🗑️ Đã gỡ <@&${roleId}>.`, flags: MessageFlags.Ephemeral });
       return;
     }
     const removeIds = allPanelRoleIds.filter((rid) => rid !== roleId && member.roles.cache.has(rid));
     if (removeIds.length > 0) {
-      await member.roles.remove(removeIds, `Role panel #${panel.id} (single switch)`);
+      await changePanelRoles(member,'remove',removeIds,`Role panel #${panel.id} (single switch)`);
     }
-    await member.roles.add(roleId, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'add',roleId,`Role panel #${panel.id}`);
     await interaction.reply({
       content:
         removeIds.length > 0
@@ -306,10 +316,10 @@ async function handlePanelButton(interaction: ButtonInteraction): Promise<void> 
 
   // MULTI
   if (hasRole) {
-    await member.roles.remove(roleId, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'remove',roleId,`Role panel #${panel.id}`);
     await interaction.reply({ content: `🗑️ Đã gỡ <@&${roleId}>.`, flags: MessageFlags.Ephemeral });
   } else {
-    await member.roles.add(roleId, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'add',roleId,`Role panel #${panel.id}`);
     await interaction.reply({ content: `✅ Đã nhận <@&${roleId}>!`, flags: MessageFlags.Ephemeral });
   }
 }
@@ -348,7 +358,7 @@ async function handlePanelSelect(interaction: AnySelectMenuInteraction): Promise
       });
       return;
     }
-    await member.roles.add(toAdd, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'add',toAdd,`Role panel #${panel.id}`);
     await interaction.reply({
       content: `✅ Đã nhận: ${toAdd.map((r) => `<@&${r}>`).join(', ')}`,
       flags: MessageFlags.Ephemeral,
@@ -360,7 +370,7 @@ async function handlePanelSelect(interaction: AnySelectMenuInteraction): Promise
     const targetRoleId = selected[0];
     if (!targetRoleId) return;
     if (member.roles.cache.has(targetRoleId)) {
-      await member.roles.remove(targetRoleId, `Role panel #${panel.id}`);
+      await changePanelRoles(member,'remove',targetRoleId,`Role panel #${panel.id}`);
       await interaction.reply({
         content: `🗑️ Đã gỡ <@&${targetRoleId}>.`,
         flags: MessageFlags.Ephemeral,
@@ -371,9 +381,9 @@ async function handlePanelSelect(interaction: AnySelectMenuInteraction): Promise
       (rid) => rid !== targetRoleId && member.roles.cache.has(rid),
     );
     if (toRemove.length > 0) {
-      await member.roles.remove(toRemove, `Role panel #${panel.id}`);
+      await changePanelRoles(member,'remove',toRemove,`Role panel #${panel.id}`);
     }
-    await member.roles.add(targetRoleId, `Role panel #${panel.id}`);
+    await changePanelRoles(member,'add',targetRoleId,`Role panel #${panel.id}`);
     await interaction.reply({
       content: `✅ Đã chọn <@&${targetRoleId}>!`,
       flags: MessageFlags.Ephemeral,
@@ -388,8 +398,8 @@ async function handlePanelSelect(interaction: AnySelectMenuInteraction): Promise
     (rid) => !selectedSet.has(rid) && member.roles.cache.has(rid),
   );
 
-  if (toRemove.length > 0) await member.roles.remove(toRemove, `Role panel #${panel.id}`);
-  if (toAdd.length > 0) await member.roles.add(toAdd, `Role panel #${panel.id}`);
+  if (toRemove.length > 0) await changePanelRoles(member,'remove',toRemove,`Role panel #${panel.id}`);
+  if (toAdd.length > 0) await changePanelRoles(member,'add',toAdd,`Role panel #${panel.id}`);
 
   const summary: string[] = [];
   if (toAdd.length > 0) summary.push(`✅ Đã thêm: ${toAdd.map((r) => `<@&${r}>`).join(', ')}`);

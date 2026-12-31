@@ -41,6 +41,11 @@ def mock(route):
             elif body['action']=='step':
                 run.update(phase='done',cursor=1,applied=1)
             route.fulfill(json=run)
+    elif url=='api/realms':
+        route.fulfill(json=dict(version=1,policy=dict(master=False,shop=False,panel=False,member=False,cultivation=False),
+            preset='lurkr',catalog=[dict(id='20000000000000001',name='Ngọc',editable=True,protected=False,color='#56cc91')],
+            setup=dict(mortal=None,realms=[],stages=[dict(name=n,roleId=None) for n in ['Sơ kỳ','Trung kỳ','Hậu kỳ','Đại viên mãn']]),
+            players=[dict(id=person['id'],name='Minh Anh',roles=[],level=2,xp=300)],pending=0,failed=0))
     elif url.startswith('api/'):
         route.fulfill(json={'api/state':state, 'api/members':dict(total=4,rows=[person,gradient,holo,dict(person,id='10000000000000001',name='An',color=None)]), 'api/member':detail}.get(url, []))
     elif url.startswith('assets/') or not url:
@@ -123,6 +128,27 @@ with sync_playwright() as p:
             if tab=='Lệnh':
                 page.get_by_role('switch').click()
         page.get_by_text('Chưa có thay đổi.').wait_for()
+        page.locator('nav').get_by_text('Tu vi & Role').click()
+        page.get_by_text('Đang khóa toàn bộ role').wait_for()
+        page.get_by_text('Quản lý khóa').click()
+        assert page.get_by_role('switch').count()==5
+        assert page.get_by_role('switch').first.get_attribute('aria-checked')=='false'
+        page.get_by_role('button',name='Cảnh giới',exact=True).click()
+        page.get_by_text('Thêm cảnh giới',exact=True).click()
+        page.get_by_label('Tên đại cảnh giới').fill('Luyện Khí')
+        page.get_by_label('Cấp kết thúc').fill('10')
+        page.get_by_label('Role đại cảnh giới').select_option('20000000000000001')
+        handles=page.get_by_role('slider')
+        assert [h.input_value() for h in handles.all()]==['3','6','9']
+        handles.first.press('ArrowRight')
+        assert handles.first.input_value()=='4'
+        page.get_by_text('Chia đều lại').click()
+        assert handles.first.input_value()=='3'
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.get_by_text('Xem trước',exact=True).click()
+        page.get_by_text('Luyện Khí Sơ kỳ',exact=True).wait_for()
+        assert page.get_by_text('Xác nhận đồng bộ role').is_disabled()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.locator('nav').get_by_text('Nhập dữ liệu').click()
         page.locator('input[type=file]').set_input_files(dict(name='sample.csv',mimeType='text/csv',
             buffer='\ufeffID,GuildID,UserID,XP,Messages,VoiceMinutes,Username,Avatar\r\n12,test,10000000000000001,120,5,3,"a,b",'.encode()))

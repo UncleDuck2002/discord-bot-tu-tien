@@ -1,3 +1,5 @@
+import {canWriteRoles} from '../../db/roleGuard.js';
+import {locked} from '../../core/rolePolicy.js';
 import type { ShopItem, Prisma, PendingRolePurchase } from '@prisma/client';
 import { PermissionsBitField, type Client, type GuildMember } from 'discord.js';
 import { UserError } from '../../core/errors.js';
@@ -45,6 +47,7 @@ export async function buyShopItem(
     if (safeQty !== 1) {
       throw new UserError('Vật phẩm danh hiệu (role) chỉ có thể mua 1 lần mỗi lượt.');
     }
+    if(!(await canWriteRoles('shop'))) throw new UserError(locked);
     if (!item.roleId || !member) {
       throw new UserError('Không thể gán role ngoài server hoặc vật phẩm thiếu cấu hình role.');
     }
@@ -94,6 +97,10 @@ export async function buyShopItem(
         return { expiresAt, pending };
       });
       if (order.pending) {
+        if(!(await canWriteRoles('shop'))){
+          await finishRolePurchase(order.pending,false);
+          throw new UserError(locked);
+        }
         try {
           await currentMember.roles.add(roleId, 'Purchased shop item: ' + item.name);
         } catch (err) {
@@ -356,6 +363,7 @@ export async function processExpiredShopEffects(client: Client): Promise<void> {
       roleLocks.delete(lock);
     }
   }
+  if(!(await canWriteRoles('shop'))) return;
   const expiredRoles = await prisma.timedRole.findMany({ where: { expiresAt: { lte: now } } });
   for (const row of expiredRoles) {
     const lock = row.userId + ':' + row.roleId;
@@ -370,6 +378,7 @@ export async function processExpiredShopEffects(client: Client): Promise<void> {
         if (err?.code === 10007) return null;
         throw err;
       });
+      if(!(await canWriteRoles('shop'))) return;
       if (member?.roles.cache.has(row.roleId))
         await member.roles.remove(row.roleId, 'Temporary shop role expired');
       await prisma.timedRole.deleteMany({ where });

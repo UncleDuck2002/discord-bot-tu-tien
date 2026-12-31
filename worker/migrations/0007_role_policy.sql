@@ -1,0 +1,2 @@
+ALTER TABLE GuildConfig ADD COLUMN rolePolicy TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE GuildConfig ADD COLUMN realmSettings TEXT NOT NULL DEFAULT '{}';

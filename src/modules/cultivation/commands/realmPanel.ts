@@ -48,7 +48,11 @@ async function assertPanelAdmin(
   interaction: ButtonInteraction | AnySelectMenuInteraction | ModalSubmitInteraction,
 ): Promise<boolean> {
   const member = (interaction.member as GuildMember | null) ?? null;
-  if (await isBotAdmin(interaction.user.id, member)) return true;
+  if (await isBotAdmin(interaction.user.id, member)) {
+    if(!(await prisma.guildConfig.findUnique({where:{id:1}}))?.realmSettings?.includes('"stages"'))return true;
+    await interaction.reply({content:'Hãy chỉnh cảnh giới tại Dashboard → Tu vi & Role.',flags:MessageFlags.Ephemeral});
+    return false;
+  }
   await interaction.reply({
     content: 'Bạn không có quyền quản lý cảnh giới.',
     flags: MessageFlags.Ephemeral,

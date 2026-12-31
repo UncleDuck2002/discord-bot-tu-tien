@@ -1,3 +1,4 @@
+import {syncCultivationRoles} from '../modules/cultivation/cultivationService.js';
 import { Events, type Guild } from 'discord.js';
 import { fold, type RoleInfo } from '../core/memberEdit.js';
 import { logger } from '../logger.js';
@@ -33,7 +34,12 @@ export function startMemberService(guild: Guild) {
     mark();
   }
   client
-    .on(Events.GuildMemberAdd, (m) => membership(m, true))
+    .on(Events.GuildMemberAdd, (m) => {
+      membership(m,true);
+      if (m.guild.id===guild.id && !m.user.bot) {
+        void syncCultivationRoles(m).catch(err=>logger.warn({err},'Join role sync failed'));
+      }
+    })
     .on(Events.GuildMemberRemove, (m) => membership(m, false))
     .on(Events.GuildMemberUpdate, mark)
     .on(Events.UserUpdate, mark)
@@ -63,6 +69,7 @@ export function startMemberService(guild: Guild) {
       .map((r) => ({
         id: r.id,
         name: r.name,
+        color:r.color?r.hexColor:undefined,
         editable: r.editable && !r.managed,
         protected: protectedRole(r, admins),
       }));

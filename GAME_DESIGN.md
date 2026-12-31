@@ -32,11 +32,11 @@ Nguồn tính toán gồm [xpCurve](src/modules/cultivation/xpCurve.ts) và [lad
 
 ## Cảnh giới và role
 
-Admin dùng `/canhgioi panel` để đặt mốc và gắn role, `/canhgioi thongbao` để chọn thông báo. Mỗi tiểu cảnh giới bắt đầu tại một cấp cụ thể. Ví dụ minh họa cho Trúc Cơ:
+Trong Dashboard → Tu vi & Role, admin đặt các khoảng cấp liên tiếp, mỗi khoảng có ít nhất 4 cấp. Mốc đầu có thể bằng 0. Các cấp thấp hơn thuộc Phàm Nhân. Bốn bậc mặc định là Sơ kỳ, Trung kỳ, Hậu kỳ và Đại viên mãn. Tên và role của từng bậc được dùng chung. Mỗi đại cảnh giới có role riêng. Role Phàm Nhân, đại cảnh giới và tiểu cảnh giới đều có thể để trống.
 
-`Sơ Kỳ:10 | Trung Kỳ:14 | Hậu Kỳ:18 | Đại Viên Mãn:22`
+Chia đều số cấp, tính cả hai đầu và ưu tiên phần dư cho bậc thấp. Khoảng 0–10 chia thành 0–2, 3–5, 6–8 và 9–10. Admin có thể kéo ba ranh giới. Đổi hai đầu khoảng sẽ chia đều lại. Từ cấp 9 vẫn có thể lên 10 bình thường. Nếu có đại cảnh giới kế tiếp từ cấp 11, chỉ khi đủ XP lên 11 mới gặp bình cảnh. Cảnh giới cuối giữ bậc thứ tư vô hạn. Tỷ lệ, chi phí và thiên kiếp cấu hình ở cảnh giới đích.
 
-Người cấp 16 thuộc Trúc Cơ Trung Kỳ. Nếu thêm Kim Đan từ cấp 25, cần kiểm tra riêng tiến trình qua các cấp 22–24 vì logic hiện tại xét tiểu cảnh cuối khi chặn thăng cấp. Các mốc này chưa được chốt cho server.
+Lưu cấu hình không tính lại cấp, không thay đổi XP, không phát thưởng hay đồng bộ hàng loạt. Sau khi lưu lần đầu, quản lý bậc qua Dashboard để giữ nhất quán giữa các đại cảnh giới. `/canhgioi danhsach` và `/canhgioi thongbao` vẫn dùng được.
 
 - **Bình cảnh.** Khi có đại cảnh giới kế tiếp và đủ điều kiện chặn thăng cấp, giữ XP dư. XP kiếm thêm trong bình cảnh nhận theo tỷ lệ cấu hình, ví dụ 30%. Đại cảnh giới cuối cho phép tiếp tục lên cấp.
 - **Đột phá.** Dùng `/dotpha` để vượt bình cảnh. Kết quả có thể chịu tác động của đan dược, hộ pháp, sự kiện, thiên kiếp và phần cộng dồn sau thất bại.

@@ -79,7 +79,9 @@ export const tables = {
       "backupRetention",
       "lastBackupAt",
       "updatedAt",
-      "disabledCommands"
+      "disabledCommands",
+      "rolePolicy",
+      "realmSettings"
     ]
   },
   "AdminRole": {

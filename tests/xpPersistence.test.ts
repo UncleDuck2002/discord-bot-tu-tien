@@ -355,6 +355,9 @@ it('reconciles an uncertain role grant after reconnect and retries failed remova
   };
   const member = { roles, guild } as unknown as GuildMember;
   const client = { guilds: { cache: new Map([['guild', guild]]) } } as unknown as Client;
+  await expect(buyShopItem(userId, member, 'role', 1)).rejects.toThrow('khóa');
+  expect(await balance(userId)).toBe(100);
+  await updateGuildConfig({rolePolicy:JSON.stringify({master:true,shop:true})});
   await expect(buyShopItem(userId, member, 'role', 1)).rejects.toThrow('kiểm tra');
   expect(await balance(userId)).toBe(75);
   await processExpiredShopEffects(client);
@@ -365,6 +368,11 @@ it('reconciles an uncertain role grant after reconnect and retries failed remova
   await buyShopItem(userId, member, 'role', 1);
   roles.cache.set(roleId, true);
   await prisma.timedRole.updateMany({ data: { expiresAt: new Date(0) } });
+  await updateGuildConfig({rolePolicy:'{}'});
+  await processExpiredShopEffects(client);
+  expect(roles.remove).not.toHaveBeenCalled();
+  expect(await prisma.timedRole.count()).toBe(1);
+  await updateGuildConfig({rolePolicy:JSON.stringify({master:true,shop:true})});
   await processExpiredShopEffects(client);
   expect(await prisma.timedRole.count()).toBe(1);
   await processExpiredShopEffects(client);

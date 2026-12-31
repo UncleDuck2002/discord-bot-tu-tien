@@ -1,3 +1,4 @@
+import { realmApi } from './realmApi.js';
 import { importApi } from './importApi.js';
 import { memberApi } from './memberApi.js';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -136,6 +137,7 @@ async function handle(req: Request, env: Env) {
     bytes.slice(12),
   );
   const user = await authorize(env, new TextDecoder().decode(plain));
+  if (path === '/api/realms') return realmApi(req, db, user.id, user.id === env.OWNER_ID);
   if (path === '/api/imports') return importApi(req, db, user.id, env.OWNER_ID, env.GUILD_ID);
   if (['/api/member', '/api/members', '/api/member-job'].includes(path))
     return memberApi(req, db, user.id, user.id === env.OWNER_ID);

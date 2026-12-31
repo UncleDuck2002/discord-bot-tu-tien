@@ -42,7 +42,7 @@ export interface RealmLevelRange {
  */
 export function buildLadder(realms: readonly RealmInput[]): LadderStep[] {
   const sorted = realms
-    .slice()
+    .map(r=>({...r,stages:r.stages?.slice().sort((a,b)=>a.stageIndex-b.stageIndex)}))
     .sort((a, b) => a.order - b.order)
     .filter((r) => (r.stages ?? []).length > 0);
 
@@ -50,9 +50,7 @@ export function buildLadder(realms: readonly RealmInput[]): LadderStep[] {
 
   for (let ri = 0; ri < sorted.length; ri++) {
     const realm = sorted[ri]!;
-    const stages = (realm.stages ?? [])
-      .slice()
-      .sort((a, b) => a.stageIndex - b.stageIndex);
+    const stages = realm.stages ?? [];
 
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si]!;
@@ -153,9 +151,9 @@ export interface AdvanceResult {
   stageUps: number[];
 }
 
-/** Stage whose range contains `level`; null for level <= 0 or an empty ladder. */
+/** Stage whose range contains `level`; null before the first stage or an empty ladder. */
 function findStepForLevel(level: number, ladder: readonly LadderStep[]): LadderStep | null {
-  if (ladder.length === 0 || level <= 0) return null;
+  if (ladder.length === 0 || level < 0) return null;
   let current: LadderStep | null = null;
   for (const step of ladder) {
     if (step.level <= level) {
@@ -215,6 +213,7 @@ export function resolveAdvance(
     if (
       currentStep &&
       currentStep.isLastStageOfRealm &&
+      currentStep.nextStartLevel === level + 1 &&
       hasLaterRealm(currentStep, ladder)
     ) {
       // Bottleneck: hold the level, keep ALL accumulated XP (no data loss).
@@ -243,9 +242,8 @@ export function describeLevel(level: number, ladder: readonly LadderStep[]): str
   if (ladder.length === 0) {
     return `Level ${Math.max(0, level)}`;
   }
-  if (level <= 0) return 'Phàm Nhân';
 
   const step = getStepForLevel(level, ladder);
-  if (!step) return `Level ${level}`;
+  if (!step) return 'Phàm Nhân';
   return `${step.realmName} ${step.stageName}`;
 }

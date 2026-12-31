@@ -178,7 +178,7 @@ async function step(db: D1Database, run: Run, b: Command) {
       db
         .prepare(
           `INSERT INTO MemberJob(id,actor,target,payload,stamp,status)
- SELECT ?||':'||n,?,userId,run,?,'importRole' ${selected} AND json_extract(snapshot,'$.before.level')!=json_extract(snapshot,'$.after.level') AND EXISTS(SELECT 1 FROM MemberDirectory m WHERE m.id=LevelImportRow.userId)`,
+ SELECT ?||':'||n,?,userId,run,?,'importRole' ${selected} AND json_extract(snapshot,'$.before.level')!=json_extract(snapshot,'$.after.level') AND EXISTS(SELECT 1 FROM MemberDirectory m WHERE m.id=LevelImportRow.userId) AND EXISTS(SELECT 1 FROM GuildConfig WHERE id=1 AND json_extract(rolePolicy,'$.master')=1 AND json_extract(rolePolicy,'$.cultivation')=1)`,
         )
         .bind(id + phase, run.actor, stamp, ...args),
     );

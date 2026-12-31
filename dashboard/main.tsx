@@ -1,3 +1,4 @@
+import { Realms } from './Realms.js';
 import { Imports } from './Imports.js';
 import { ThemePicker } from './theme.js';
 import { Members } from './members.js';
@@ -29,8 +30,16 @@ type State = {
   stats: Row;
   recent: Log[];
 };
-const names = ['Tổng quan', 'Thành viên', 'Cấu hình', 'Lệnh', 'Lịch sử', 'Nhập dữ liệu'];
-const icons = [LayoutDashboard, Users, SlidersHorizontal, Terminal, History, FileUp];
+const names = [
+  'Tổng quan',
+  'Thành viên',
+  'Cấu hình',
+  'Lệnh',
+  'Lịch sử',
+  'Nhập dữ liệu',
+  'Tu vi & Role',
+];
+const icons = [LayoutDashboard, Users, SlidersHorizontal, Terminal, History, FileUp, MountainSnow];
 const time = (n: number) => new Date(n).toLocaleString('vi-VN');
 const label = (k: string) =>
   fields.find((f) => f.key === k)?.label ?? (k === 'disabledCommands' ? 'Lệnh đã tắt' : k);
@@ -136,7 +145,7 @@ function Audit() {
     </>
   );
 }
-const routes = ['overview', 'members', 'config', 'commands', 'history', 'imports'];
+const routes = ['overview', 'members', 'config', 'commands', 'history', 'imports', 'realms'];
 function currentPage() {
   return Math.max(0, routes.indexOf(location.hash.slice(1).split('/')[0]));
 }
@@ -443,6 +452,7 @@ function App() {
           </section>
         )}
         {page === 4 && <Audit key={refresh} />}
+        {page === 6 && <Realms key={refresh} owner={s.user.owner} />}
         {page === 5 && (s.user.owner ? <Imports /> : <p>Chỉ chủ bot có quyền nhập dữ liệu.</p>)}
       </main>
     </>

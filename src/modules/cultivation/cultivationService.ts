@@ -1,3 +1,6 @@
+import {canWriteRoles} from '../../db/roleGuard.js';
+import {protectedRole} from '../../db/memberRoles.js';
+import {mortal} from '../../core/rolePolicy.js';
 import type { Cultivator } from '@prisma/client';
 import type { Guild, GuildMember, TextBasedChannel } from 'discord.js';
 import { EmbedBuilder, PermissionsBitField } from 'discord.js';
@@ -137,14 +140,20 @@ export async function getXpRank(userId: string, level: number, xp: number): Prom
  */
 export async function syncCultivationRoles(
   member: GuildMember,
-  newLevel: number,
+  newLevel?: number,
 ): Promise<void> {
   const me = member.guild.members.me;
   if (!me || !me.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
     return;
   }
 
-  const { realms, ladder } = await getRealmsAndLadder();
+  if (member.user.bot || !(await canWriteRoles('cultivation'))) return;
+  if(newLevel===undefined)newLevel=(await prisma.cultivator.findUnique({where:{userId:member.id}}))?.level??0;
+  const cfg=await prisma.guildConfig.findUniqueOrThrow({where:{id:1}});
+  const human=mortal(cfg.realmSettings);
+  const admins=new Set((await prisma.adminRole.findMany()).map(a=>a.roleId));
+  const realms=await prisma.realm.findMany({include:{stages:{orderBy:{stageIndex:'asc'}}}});
+  const ladder=buildLadder(realms);
   const managedRoleIds = new Set<string>();
   for (const r of realms) {
     if (r.roleId) managedRoleIds.add(r.roleId);
@@ -152,30 +161,32 @@ export async function syncCultivationRoles(
       if (st.roleId) managedRoleIds.add(st.roleId);
     }
   }
+  if(human) managedRoleIds.add(human);
   if (managedRoleIds.size === 0) return;
 
   const targetStep = getStepForLevel(newLevel, ladder);
   const keepRoleIds = new Set<string>();
+  if(!targetStep && human) keepRoleIds.add(human);
   if (targetStep?.realmRoleId) keepRoleIds.add(targetStep.realmRoleId);
   if (targetStep?.stageRoleId) keepRoleIds.add(targetStep.stageRoleId);
 
   const botHighest = me.roles.highest.position;
 
   const rolesToRemove = member.roles.cache
-    .filter((role) => managedRoleIds.has(role.id) && !keepRoleIds.has(role.id) && role.position < botHighest)
+    .filter((role) => role.editable && !protectedRole(role,admins) && managedRoleIds.has(role.id) && !keepRoleIds.has(role.id) && role.position < botHighest)
     .map((role) => role.id);
 
   const rolesToAdd = Array.from(keepRoleIds).filter((rid) => {
     const role = member.guild.roles.cache.get(rid);
-    return role && role.position < botHighest && !member.roles.cache.has(rid);
+    return role && role.editable && !protectedRole(role,admins) && role.position < botHighest && !member.roles.cache.has(rid);
   });
 
   try {
     if (rolesToRemove.length > 0) {
-      await member.roles.remove(rolesToRemove, 'Cultivation realm role sync');
+      for (const id of rolesToRemove) if(await canWriteRoles('cultivation')) await member.roles.remove(id, 'Cultivation realm role sync');
     }
     if (rolesToAdd.length > 0) {
-      await member.roles.add(rolesToAdd, 'Cultivation realm role sync');
+      for (const id of rolesToAdd) if(await canWriteRoles('cultivation')) await member.roles.add(id, 'Cultivation realm role sync');
     }
   } catch (err) {
     logger.warn(
@@ -384,7 +395,9 @@ export async function adminSetXp(
   const [{ ladder }, cfg] = await Promise.all([getRealmsAndLadder(), getGuildConfig()]);
   const curve = resolveXpCurve(cfg.xpCurvePreset);
   const safeXp = Math.max(0, Math.floor(xp));
-  const resolved = resolveAdvance(safeXp, 0, ladder, curve);
+  const previous=await prisma.cultivator.findUnique({where:{userId}});
+  const current=previous?.level??0;
+  const resolved = resolveAdvance(safeXp, safeXp>=cumulativeXp(current,ladder,curve)?current:0, ladder, curve);
   const level = resolved.newLevel;
   await prisma.cultivator.upsert({
     where: { userId },

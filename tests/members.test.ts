@@ -164,6 +164,13 @@ it('syncs current members including bots, paginates, checks rights and preserves
       remove: [],
       catalog: JSON.stringify([{ id: rid, editable: true, protected: false }]),
     });
+    expect((await call(url, { ...base, kind: 'role', ref: rid, expected: 'false' })).status).toBe(
+      409,
+    );
+    await p.guildConfig.update({
+      where: { id: 1 },
+      data: { rolePolicy: JSON.stringify({ master: true, member: true }) },
+    });
     async function attempt() {
       const reply = await call(url, { ...base, kind: 'role', ref: rid, expected: 'false' });
       expect(reply.status).toBe(200);

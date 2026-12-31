@@ -69,6 +69,10 @@ export const canhGioiCommand = defineCommand({
   async execute(ctx) {
     const sub = ctx.options.getSubcommand(true);
 
+    if (['panel','xoa','role-tieucanh'].includes(sub??'') && (await prisma.guildConfig.findUnique({where:{id:1}}))?.realmSettings?.includes('"stages"')) {
+      await ctx.reply({content:'Cảnh giới dùng chung 4 bậc. Hãy sửa tại Dashboard → Tu vi & Role.',ephemeral:true});
+      return;
+    }
     if (sub === 'panel') {
       if (!ctx.interaction) {
         await ctx.reply({
@@ -101,7 +105,7 @@ export const canhGioiCommand = defineCommand({
       const { realms } = await getRealmsAndLadder();
       if (realms.length === 0) {
         await ctx.reply({
-          content: 'Chưa có đại cảnh giới nào được tạo. Dùng `/canhgioi panel` để bắt đầu thiết lập!',
+          content: 'Chưa có đại cảnh giới nào được tạo. Mở Dashboard → Tu vi & Role để thiết lập!',
           ephemeral: true,
         });
         return;

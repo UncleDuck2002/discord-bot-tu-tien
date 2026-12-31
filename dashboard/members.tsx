@@ -13,6 +13,7 @@ import './members.css';
 type List = { total: number; rows: (Profile & { level: number | null })[] };
 type Job = { id: string; status: string; result: string; stamp: number };
 type Detail = {
+  roleEnabled: boolean;
   profile: Profile;
   owner: boolean;
   roles: RoleInfo[];
@@ -371,7 +372,8 @@ function Details({ id, refresh }: { id: string; refresh: number }) {
                 </small>
               </article>
             ))}
-        {tab !== 0 && (
+        {tab === 4 && !data.roleEnabled && <p>Đang khóa chỉnh role trên Discord.</p>}
+        {tab !== 0 && (tab !== 4 || data.roleEnabled) && (
           <Editor key={tab + '-' + tick} tab={tab} d={data} track={track} pending={!!job} />
         )}
         {tab === 2 && (
