@@ -1,152 +1,121 @@
-# Bot Discord Đa Chức Năng — Chủ Đề Tu Tiên (1 Server)
+# Thiên Đạo · Bot Discord tu tiên
 
-Bot Discord xây dựng bằng **TypeScript + discord.js v14 + SQLite (Prisma)**, khóa chặt vào duy nhất một server cụ thể và thiết kế theo chủ đề **Tu tiên** (mở rộng được thành RPG đầy đủ sau này).
+Bot tiếng Việt dành cho **một máy chủ Discord**. Thành viên tích lũy tu vi khi trò chuyện, tham gia voice hoặc bế quan, rồi đột phá để lên cảnh giới. Quản trị viên có thể chỉnh luật chơi ngay trong Discord hoặc dùng dashboard khi chạy với Cloudflare D1.
 
-## Tổng quan tính năng
+Bot dùng TypeScript, discord.js v14 và Prisma. Chọn nơi lưu dữ liệu trước khi cài đặt.
 
-### Nền tảng & Quyền hạn
-- **Khóa 1 server**: chỉ đăng ký slash commands cho `GUILD_ID` và tự động rời mọi server khác.
-- **Lệnh hợp nhất**: mỗi lệnh viết một lần, dùng được cả **slash command (`/`)** lẫn **prefix command (`!`, đổi được qua `/config prefix`)**.
-- **Hỗ trợ DM chọn lọc**: bot gửi nhắc nhở và thông báo xuất quan qua DM; người dùng gọi được các lệnh `dmAllowed` (`ping`, `help`, `remind`, `tuvi`, `tui`) nếu là thành viên của server.
-- **Phân quyền chặt chẽ**: CHỈ `OWNER_ID` và các role do `OWNER_ID` thêm qua `/admin role-add` mới dùng được lệnh quản trị. Chủ server hay quyền `Administrator` / `Manage Guild` không tự động có quyền.
-- **Logging & Báo lỗi**: `pino` ghi console + `logs/bot.log`; lỗi nghiêm trọng gửi embed vào kênh log cấu hình qua `/config logchannel`.
-- **Sao lưu SQLite tự động**: dùng `VACUUM INTO` vào `data/backups/` mỗi 24 giờ (hoặc thủ công qua `/backup`), tự động giữ lại `backupRetention` bản mới nhất.
+| Nhu cầu | Cấu hình | Hướng dẫn |
+| --- | --- | --- |
+| Chạy bot và lưu dữ liệu trên cùng máy | `DB_BACKEND=sqlite` (mặc định) | [Cài đặt SQLite](#cài-đặt-sqlite) |
+| Chạy bot trên máy cá nhân hoặc VPS, lưu dữ liệu trên Cloudflare | `DB_BACKEND=d1` | [Worker dữ liệu](worker/README.md) |
+| Quản trị qua web bằng tài khoản Discord | Worker dashboard riêng dùng chung D1 | [Dashboard Thiên Đạo](dashboard/README.md) |
 
-### Tu luyện & Cảnh giới
-- **Hệ thống cảnh giới tùy biến**: không có dữ liệu cứng; admin tự tạo đại cảnh giới qua `/canhgioi` (tên, thứ tự, role Discord, số tiểu cảnh giới, tên tiểu cảnh giới, hệ số tu vi, tỉ lệ đột phá, chi phí linh thạch, bắt buộc thiên kiếp & số đạo lôi).
-- **Role cảnh giới**: tự động đồng bộ, chỉ giữ role đại cảnh giới và tiểu cảnh giới hiện tại.
-- **Nguồn tu vi cắm thêm (`XpSource`)**: chat (có cooldown), voice (quét mỗi phút, bỏ qua AFK/một mình/mute-deaf), bế quan (`/betquan`), hộ pháp (`/dotpha`).
-- **Loại trừ & Hệ số nhân**: tùy chỉnh cho **cả kênh (kể cả category cha) lẫn role**, chọn chế độ `highest` hoặc `stack`.
-- **Đột phá đại cảnh giới (`/dotpha`)**:
-  - Bình cảnh chặn ở tiểu cảnh giới cuối của mỗi đại cảnh giới.
-  - Đạo hữu **Hộ pháp** (có cửa sổ chờ, tối đa N người, cooldown hộ pháp, thưởng tu vi; cảnh giới ≥ người đột phá tăng hiệu quả hơn).
-  - **Biến cố ngẫu nhiên** (`data/breakthroughEvents.json`) + **Thiên kiếp** (bắt buộc hoặc ngẫu nhiên, hiển thị từng đạo lôi và thông báo lên kênh Thiên Đạo).
-  - Thất bại thường mất tu vi + dưỡng thương + cộng dồn tỉ lệ lần sau (`pity`); thất bại nặng có thể tụt 1 tiểu cảnh giới nhưng **không bao giờ tụt đại cảnh giới**.
-  - Tự động tiêu thụ **đan dược đột phá** từ Túi trữ vật nếu có.
-- **Thẻ tu vi (`/tuvi`)**: ảnh PNG render bằng `@napi-rs/canvas`, hỗ trợ tiếng Việt có dấu.
-- **Bảng xếp hạng (`/bangxephang`)**: phân trang theo Tu vi hoặc Linh thạch.
+## Lệnh thường dùng
 
-### Kinh tế & Tàng Bảo Các
-- Tiền tệ mặc định: **💎 Linh thạch** (tùy chỉnh qua `/config currency`).
-- **Ví / Ngân hàng / Kho đồ**: `Túi linh thạch` (`/tui`, `/chuyen`), `Động phủ` (`/guidongphu`, `/rutdongphu` hỗ trợ `all`), `Túi trữ vật` (`/tuitruvat`, `/dung`).
-- **Kiếm linh thạch**: `/diemdanh` (daily streak), `/diemdanhtuan` (weekly streak), `/lamnhiemvu` (work).
-- **Cướp đoạt (`/cuopdoat`)**: tính chênh lệch cảnh giới, giảm mạnh tỉ lệ khi nạn nhân đang bế quan, bị chặn bởi **Hộ thân trận**.
-- **Tàng Bảo Các (`/tangbaocac`, `/mua`)**: 3 loại vật phẩm — `ROLE` (vĩnh viễn hoặc có hạn tự gỡ), `CONSUMABLE` (`XP_BOOST`, `WALLET_LOCK`, `BREAKTHROUGH_PILL`), `COLLECTIBLE`.
-- **An toàn giao dịch**: mọi biến động tiền chạy trong `prisma.$transaction` và ghi sổ `Transaction`.
+| Nhóm | Ví dụ |
+| --- | --- |
+| Tu luyện và xếp hạng | `/tuvi`, `/betquan`, `/dotpha`, `/bangxephang` |
+| Linh thạch và vật phẩm | `/diemdanh`, `/tui`, `/chuyen`, `/tangbaocac`, `/mua`, `/tuitruvat` |
+| Trò chơi | `/amduong`, `/coquan`, `/taixiu`, `/baucua`, `/blackjack`, `/vandao`, `/doanso`, `/tythi` |
+| Tiện ích | `/poll`, `/remind`, `/userinfo`, `/avatar`, `/ping` |
+| Quản trị | `/helpadmin`, `/config view`, `/quanlylenh`, `/canhgioi panel`, `/bangrole` |
 
-### Mini-game (có lợi thế nhà cái ~3–5%, chặn khi đang bế quan)
-- `/amduong` (Coinflip — RTP ~96%)
-- `/coquan` (Linh Thạch Cơ Quan / Slots — RTP ~96%)
-- `/taixiu` (Tài Xỉu, bão = nhà cái thắng — RTP ~97.2%)
-- `/baucua` (Bầu Cua, hỗ trợ đặt nhiều mặt — RTP ~96.3%)
-- `/blackjack` (Hit / Stand / Double, BJ 3:2, dealer đứng ở 17)
-- `/vandao` (Đố vui tiếng Việt từ `data/trivia.json` + admin `/quanlyvandao`)
-- `/doanso` (Đoán số 1–100 bằng Modal, 7 lượt)
-- `/tythi` (PvP Oẳn Tù Tì có escrow cược + uy áp cảnh giới khi hòa)
+Dùng `/help` trong máy chủ để xem các lệnh đang bật. Bot cũng nhận lệnh văn bản với tiền tố mặc định `!`. Trong tin nhắn riêng, thành viên máy chủ có thể dùng `!ping`, `!help`, `!remind`, `!tuvi` và `!tui`. Thay `!` bằng tiền tố hiện tại nếu đã đổi.
 
-### Bảng role & Tiện ích
-- **Bảng tự chọn role (`/bangrole`)**: Button hoặc Select Menu; chế độ `MULTI`, `SINGLE`, `ADD_ONLY`; yêu cầu role và/hoặc cảnh giới tối thiểu; tạo/sửa qua Modal.
-- **Bình chọn (`/poll`)**: 2–10 lựa chọn, ẩn danh/công khai, thanh %, hẹn giờ tự đóng.
-- **Nhắc nhở (`/remind`)**: thời gian tự nhiên (`10m`, `2h30m`, `1d`, `20:00`, `31/12 20:00`, `2026-12-31 20:00`), hỗ trợ lặp lại, gửi DM rồi thử kênh gốc nếu cần. Khi cả hai cách đều thất bại, bot thử lại sau 5 phút và giữ mốc lặp ban đầu.
-- **Thông tin**: `/ping`, `/help`, `/userinfo`, `/serverinfo`, `/avatar`, `/roleinfo`.
+Xem [thiết kế gameplay](GAME_DESIGN.md) để hiểu cách tính cấp, giữ tu vi dư ở bình cảnh và xử lý đột phá.
 
-## Cloudflare D1
+## Chuẩn bị Discord
 
-Xem [hướng dẫn D1](worker/README.md) để chạy bot trên máy cá nhân và lưu dữ liệu trực tiếp qua Worker. SQLite vẫn là mặc định cho tới khi cấu hình D1 xong.
+1. Tạo ứng dụng trong [Discord Developer Portal](https://discord.com/developers/applications). Lấy Application ID và tạo token trong mục **Bot**.
+2. Bật **Server Members Intent** và **Message Content Intent** để bot kiểm tra thành viên, đọc lệnh văn bản và tính tu vi chat.
+3. Mời bot với hai scope `bot` và `applications.commands`. Cấp quyền xem kênh, gửi tin nhắn, nhúng liên kết, đính kèm tệp và đọc lịch sử tin nhắn. Nếu cần cấp hoặc gỡ role, cấp thêm **Manage Roles** và đặt role của bot cao hơn các role cần quản lý.
+4. Bật **Developer Mode** trong Discord để sao chép ID máy chủ và ID người dùng. Kiểm tra kỹ `GUILD_ID` vì bot tự rời các máy chủ khác.
 
-## Yêu cầu
-- Node.js `>= 20` (hoặc Docker + Docker Compose khi triển khai VPS)
-- Một server Discord bạn có quyền mời bot
+## Cấu hình chung
 
-## Thiết lập Discord Developer Portal
-1. Vào https://discord.com/developers/applications → **New Application**.
-2. Mục **Bot**:
-   - Sao chép **Token** (`DISCORD_TOKEN`).
-   - Bật **Privileged Gateway Intents**:
-     - **Server Members Intent** (bắt buộc cho đồng bộ role, kiểm tra admin role và lệnh DM).
-     - **Message Content Intent** (bắt buộc cho prefix command `!` và tu vi chat).
-3. Mục **OAuth2 → URL Generator**:
-   - Scopes: `bot`, `applications.commands`.
-   - Quyền bot khuyến nghị: `View Channels`, `Send Messages`, `Embed Links`, `Attach Files`, `Read Message History`, `Manage Roles`, `Use External Emojis`.
-   - Mở URL để mời bot vào server.
-   - Đảm bảo **role cao nhất của bot** nằm **trên** các role cảnh giới, role shop và role bảng chọn.
-4. Bật **Developer Mode** trong Discord để sao chép `CLIENT_ID`, `GUILD_ID`, và `OWNER_ID`.
+Khuyến nghị Node.js 26 cho môi trường phát triển và kiểm thử D1. Chạy PowerShell từ thư mục gốc của repo.
 
-## Cập nhật bản đang dùng SQLite
+```powershell
+npm.cmd ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
 
-Tạo và kiểm tra bản sao lưu trước khi cập nhật. Dừng bot, giữ riêng bản cũ cùng dữ liệu SQLite, chạy `npx.cmd prisma migrate deploy` rồi `npx.cmd prisma generate`. Nếu dùng bản biên dịch, chạy `npm.cmd run build` trước khi khởi động lại. Khi cần quay lại, dùng mã và bản sao dữ liệu cùng phiên bản.
+Điền các giá trị trong `.env` theo [tệp mẫu](.env.example). Giữ riêng token, khóa Worker, dữ liệu, log và bản sao lưu.
+
+| Biến | Giá trị |
+| --- | --- |
+| `DISCORD_TOKEN` | Token bot |
+| `CLIENT_ID` | Application ID của ứng dụng Discord |
+| `GUILD_ID` | ID máy chủ duy nhất bot phục vụ |
+| `OWNER_ID` | ID người dùng Discord nắm quyền chủ bot |
+| `LOG_LEVEL` | Mức ghi log, mặc định `info` |
+| `DB_BACKEND` | `sqlite` hoặc `d1` |
+| `DATABASE_URL` | Giữ `file:../data/bot.db` cho SQLite mặc định |
+| `D1_WORKER_URL`, `D1_WORKER_SECRET` | URL và khóa xác thực Worker dữ liệu khi dùng D1 |
+
+### Cài đặt SQLite
+
+Với **database mới**, giữ `DB_BACKEND=sqlite` rồi chạy các migration có sẵn và tạo Prisma Client. Nếu đang dùng bot, xem [quy trình cập nhật](#cập-nhật-và-sao-lưu) trước.
+
+```powershell
+npx.cmd prisma migrate deploy
+npm.cmd run db:generate
+```
+
+### Cài đặt D1 và dashboard
+
+Làm theo [hướng dẫn Worker](worker/README.md) để tạo D1, áp dụng migration SQL, cấu hình khóa và triển khai Worker dữ liệu. Đặt `DB_BACKEND=d1` và chạy `npm.cmd run db:generate`. Bot có thể đọc khóa từ `worker/.env.secret` nếu thiếu `D1_WORKER_SECRET`.
+
+**Đổi backend không chuyển dữ liệu SQLite sang D1.** Bot dùng D1 trực tiếp qua Worker và không duy trì bản sao SQLite.
+
+[Dashboard](dashboard/README.md) là thành phần tùy chọn. Dashboard hỗ trợ quản lý thành viên, bật tắt lệnh, xem lịch sử cấu hình, nhập và hoàn tác XP theo lô. Bot kiểm tra cấu hình D1 mỗi 30 giây. Khi chỉnh cảnh giới, chủ bot cần xem trước và xác nhận riêng để đồng bộ role cho thành viên hiện có.
+
+## Khởi động và kiểm tra
+
+Chỉ chạy **một tiến trình bot cho mỗi database**. Chọn một trong các cách sau.
+
+- Phát triển trên máy cá nhân, chạy `npm.cmd run dev`.
+- Chạy bản biên dịch, dùng `npm.cmd run build` rồi `npm.cmd start`.
+- Dùng [Docker Compose](docker-compose.yml) với `.env` đã cấu hình, chạy `docker compose up -d --build` rồi xem log qua `docker compose logs -f`. Container gắn `./data` và `./logs` từ máy chủ. Với SQLite, container tự chạy migration khi khởi động. Với D1, cung cấp khóa qua `D1_WORKER_SECRET` và cập nhật Worker trước.
+
+Khi kết nối, bot [tự đăng ký lệnh slash](src/events/ready.ts) cho máy chủ đã chọn. Thử `/ping`, `!ping` và `/help`. Nếu thiếu lệnh, kiểm tra `CLIENT_ID`, `GUILD_ID` và `logs/bot.log`.
+
+## Quản trị trong Discord
+
+Chỉ chủ bot và người có role được chủ bot chỉ định qua `/admin role-add` có quyền quản trị bot. Quyền Administrator của Discord không tự cấp quyền này. Một số thao tác chỉ dành cho chủ bot.
+
+1. Mở `/helpadmin` và `/config view` để kiểm tra quyền, kênh thông báo và thông số trò chơi.
+2. Dùng `/canhgioi panel` để thiết lập cảnh giới. Kiểm tra thứ tự role và quyền quản lý role trước khi đồng bộ.
+3. Dùng `/quanlylenh` để bật hoặc tắt từng lệnh hoặc cả nhóm. Thay đổi áp dụng cho lệnh con, bí danh, slash và prefix, kể cả trong DM. Discord có thể vẫn gợi ý lệnh đã tắt. Lệnh quản trị, phiên đang mở và tác vụ định kỳ vẫn hoạt động.
+
+## Cập nhật và sao lưu
+
+Đợi các ván cược, phiên đột phá và đơn mua role hoàn tất. Dừng bot, tạm ngừng ghi từ dashboard và kiểm tra bản sao lưu trước khi áp dụng migration.
+
+- **SQLite** — Khi bot còn chạy, chủ bot có thể dùng `/backup` để tạo bản sao trong `data/backups/`. Bot cũng sao lưu mỗi 24 giờ. Sau khi dừng bot, lưu riêng mã và dữ liệu cũ, cập nhật mã, chạy `npm.cmd ci`, `npx.cmd prisma migrate deploy` và `npm.cmd run db:generate`. Biên dịch lại nếu dùng bản build. Để khôi phục, dừng bot, chuyển tệp database hiện tại cùng các tệp `-wal` và `-shm` nếu có sang nơi riêng, rồi đặt bản sao đã kiểm tra vào đường dẫn database và dùng mã tương ứng.
+- **D1** — Dùng Time Travel hoặc export của Cloudflare. Lệnh `/backup` chỉ hiển thị hướng dẫn. Kiểm tra đúng database và toàn bộ [migration đang chờ](worker/migrations). Đọc [quy trình nâng cấp dashboard](dashboard/README.md) trước khi cập nhật. Migration [0007](worker/migrations/0007_role_policy.sql) thêm cấu hình quyền role và cảnh giới. Cập nhật Worker dữ liệu, dashboard nếu có và bot cùng phiên bản. Dừng mọi thao tác ghi trước khi khôi phục D1.
 
 ### Khi bot bị gián đoạn
 
-Chỉ chạy **một tiến trình bot trên mỗi database**. Trước khi cập nhật, chờ các ván và phiên đột phá cũ kết thúc. Phiên từ phiên bản chưa có sổ cược không thể tự khôi phục.
+Phiên từ phiên bản chưa có sổ cược không thể tự khôi phục.
 
 - Khi khởi động, bot hoàn số tiền đang giữ cho Blackjack và Tỷ thí chưa có kết quả, kể cả cược nhân đôi. Người chơi mở ván mới. Kết quả đã lưu sẽ không được hoàn lần nữa.
 - Phí đột phá, đan dược và kết quả được lưu cùng lúc trước hiệu ứng thiên kiếp. Phiên chờ bị hủy khi dừng bot. Nếu hiệu ứng bị ngắt sau khi lưu, kết quả vẫn có hiệu lực.
 - Bot xử lý lại phiên bế quan đã đến hạn. Nếu ghi thưởng thất bại, trạng thái bế quan được giữ để thử lại.
 - Đơn mua role chưa rõ kết quả được đối chiếu với Discord theo lịch kiểm tra cửa hàng. Khi xác nhận chưa cấp role, bot hoàn tiền. Nếu Discord chưa phản hồi, đơn vẫn chờ. Bot thử gỡ lại role hết hạn khi lần trước lỗi.
 
-## Chạy cục bộ (Windows PowerShell)
+## Phát triển và kiểm thử
+
+Sau khi cài phụ thuộc và tạo Prisma Client, chạy từ thư mục gốc.
+
 ```powershell
-# 1. Cài dependencies
-npm.cmd install
-
-# 2. Tạo file .env từ mẫu và điền thông tin thật
-Copy-Item .env.example .env
-
-# 3. Chạy migration tạo data/bot.db và generate Prisma Client
-npx.cmd prisma migrate dev
-npx.cmd prisma generate
-
-# 4. (Tùy chọn) Đăng ký slash commands thủ công
-npm.cmd run deploy
-
-# 5. Chạy chế độ dev (hoặc build + start)
-npm.cmd run dev
+node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit
+npm.cmd run lint
+npm.cmd test
 ```
 
-## Triển khai trên VPS bằng Docker Compose
-```bash
-cp .env.example .env
-# Chỉnh sửa .env với token & ID thật
-docker compose up -d --build
-docker compose logs -f
-```
-> Dữ liệu SQLite, bản sao lưu và log được mount ra thư mục `./data` và `./logs` trên host để không mất dữ liệu khi rebuild container. `Dockerfile` đã cài sẵn `fonts-noto-core` để render thẻ tu vi tiếng Việt chuẩn trên Linux.
+Dùng SQLite tạm cho kiểm thử ghi. Xem cách chạy riêng [kiểm thử D1](worker/README.md) và [kiểm thử dashboard](dashboard/README.md) bằng môi trường cục bộ.
 
-## Bật và tắt lệnh
-
-Chủ bot hoặc admin dùng `/quanlylenh` trong server. Với `!quanlylenh`, bấm **Mở bảng quản lý lệnh** để xem riêng. Chọn nhóm, chọn một lệnh hoặc **Cả nhóm**, kiểm tra phạm vi rồi bấm **Bật** hoặc **Tắt**. Nút **Làm mới** cập nhật trạng thái sau thao tác của admin khác.
-
-Trạng thái áp dụng cho lệnh chính và mọi lệnh con, cả slash, prefix và bí danh trong server và DM. Lệnh đã tắt bị ẩn trong `/help` và bị chặn khi gọi, nhưng vẫn có thể hiện trong gợi ý slash của Discord. Lệnh quản trị luôn hoạt động. Phiên đã mở, tác vụ định kỳ và XP tự động vẫn tiếp tục. Lệnh mới mặc định bật.
-
-Với D1 đã có dữ liệu, làm theo [hướng dẫn cập nhật Worker](worker/README.md#cập-nhật-bảng-quản-lý-lệnh) trước khi lưu trạng thái.
-
-## Xem cài đặt server
-
-Chủ bot và thành viên có role quản trị bot dùng `/config view` để mở bảng riêng. Với `!config view` (thay `!` bằng tiền tố hiện tại), bấm **Xem cài đặt** trong kênh. Bot kiểm tra lại quyền khi mở bảng và mỗi lần đổi nhóm. Lệnh chỉ dùng trong server.
-
-Menu gồm cài đặt chung và phân quyền, kênh và thông báo, tu vi, đột phá, kinh tế và mini-game. Bảng chỉ dùng để xem. Mỗi danh sách role quản trị, loại trừ hoặc hệ số XP hiển thị tối đa 20 mục và số mục còn lại.
-
-## Thiết lập lần đầu trong server (dành cho `OWNER_ID`)
-1. Cấp role quản trị bot (nếu có): `/admin role-add role:@QuanTri`
-2. Đặt kênh log lỗi & kênh Thiên Đạo: `/config logchannel`, `/config thiendao`
-3. Tạo các đại cảnh giới theo thứ tự từ thấp lên cao:
-   - Ví dụ: `/canhgioi them ten:"Luyện Khí" thu_tu:1 role:@LuyệnKhí so_tieu_canh:9`
-   - Ví dụ: `/canhgioi them ten:"Trúc Cơ" thu_tu:2 role:@TrúcCơ so_tieu_canh:4 chi_phi:500 ti_le:0.65`
-   - Kiểm tra khoảng level tự động: `/canhgioi danhsach`
-4. Cấu hình vật phẩm tại Tàng Bảo Các: `/quanlyshop them-role|them-danduoc|them-suutam`
-5. Tạo bảng tự chọn role (nếu cần): `/bangrole tao` → `them-role` → `dang`
-
-## Sao lưu & khôi phục SQLite
-- Tạo sao lưu thủ công: `/backup` (chỉ `OWNER_ID`).
-- Sao lưu tự động: mỗi 24 giờ, lưu tại `data/backups/bot-YYYYMMDD-HHmmss.db`.
-- Khôi phục: dừng bot → copy file backup mong muốn đè lên `data/bot.db` (xóa `bot.db-wal` và `bot.db-shm` nếu còn) → khởi động lại bot.
-
-## Kiểm tra chất lượng
-
-Kiểm thử tích hợp dùng `node:sqlite` trên Node.js 22.13+ và tạo cơ sở dữ liệu tạm riêng.
-```powershell
-npm.cmd run build   # Biên dịch TypeScript (strict)
-npm.cmd run lint    # Kiểm tra ESLint
-npm.cmd test        # Chạy Vitest (gồm mô phỏng RTP 200k lượt/game)
-```
+- [Bản đồ mã nguồn](PROJECT_CONTEXT.md) và [nơi đăng ký lệnh](src/registerAll.ts)
+- [Lộ trình](ROADMAP.md) và [công việc còn lại](TODO.md)
+- [Quy ước đóng góp](AGENTS.md)
