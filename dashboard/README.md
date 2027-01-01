@@ -1,4 +1,4 @@
-# Thiên Đạo · Quản trị bot
+# Dashboard quản trị bot Discord
 
 React và Vite phục vụ sáu trang từ cùng tên miền với API của Worker riêng. Chỉ chủ bot và người có role trong AdminRole được dùng. Discord OAuth2 yêu cầu `identify` và `guilds.members.read`. API kiểm tra quyền lại theo từng yêu cầu. Quyền Administrator của Discord không cấp quyền trên web.
 

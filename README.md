@@ -1,4 +1,4 @@
-# Thiên Đạo · Bot Discord tu tiên
+# Bot Discord đa chức năng chủ đề tu tiên
 
 Bot tiếng Việt dành cho **một máy chủ Discord**. Thành viên tích lũy tu vi khi trò chuyện, tham gia voice hoặc bế quan, rồi đột phá để lên cảnh giới. Quản trị viên có thể chỉnh luật chơi ngay trong Discord hoặc dùng dashboard khi chạy với Cloudflare D1.
 
@@ -8,7 +8,7 @@ Bot dùng TypeScript, discord.js v14 và Prisma. Chọn nơi lưu dữ liệu tr
 | --- | --- | --- |
 | Chạy bot và lưu dữ liệu trên cùng máy | `DB_BACKEND=sqlite` (mặc định) | [Cài đặt SQLite](#cài-đặt-sqlite) |
 | Chạy bot trên máy cá nhân hoặc VPS, lưu dữ liệu trên Cloudflare | `DB_BACKEND=d1` | [Worker dữ liệu](worker/README.md) |
-| Quản trị qua web bằng tài khoản Discord | Worker dashboard riêng dùng chung D1 | [Dashboard Thiên Đạo](dashboard/README.md) |
+| Quản trị qua web bằng tài khoản Discord | Worker dashboard riêng dùng chung D1 | [Dashboard quản trị](dashboard/README.md) |
 
 ## Lệnh thường dùng
 
