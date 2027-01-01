@@ -119,3 +119,11 @@ Dùng SQLite tạm cho kiểm thử ghi. Xem cách chạy riêng [kiểm thử D
 - [Bản đồ mã nguồn](PROJECT_CONTEXT.md) và [nơi đăng ký lệnh](src/registerAll.ts)
 - [Lộ trình](ROADMAP.md) và [công việc còn lại](TODO.md)
 - [Quy ước đóng góp](AGENTS.md)
+
+## Giấy phép
+
+Bạn có thể chạy, sửa đổi và chia sẻ miễn phí bot, Worker và dashboard cho mục đích phi thương mại theo [giấy phép của dự án](LICENSE). Khi chia sẻ, hãy giữ thông báo bản quyền, đính kèm giấy phép và ghi rõ các thay đổi nếu có.
+
+**Mọi sử dụng thương mại đều cần được [UncleDuck2002](https://github.com/UncleDuck2002) cho phép trước bằng văn bản**, kể cả khi chỉ vận hành bot mà không phát hành mã. Ví dụ gồm bán bản sửa đổi, thu phí tính năng hoặc dùng bot để hỗ trợ hoạt động kinh doanh.
+
+Các thành phần bên thứ ba giữ giấy phép riêng, bao gồm [Discord Bot Architect](.agents/skills/discord-bot-architect/LICENSE).
